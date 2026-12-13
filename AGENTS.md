@@ -112,7 +112,7 @@ critical or high reachable risks block, build-only or unreachable ones do not.
   all three.
 <!-- projectstate:managed:end -->
 
-<!-- studystate:managed:start release=0.15.1 -->
+<!-- studystate:managed:start release=0.15.2 -->
 # StudyState contract
 
 StudyState is a repo-native study brain operated by coding agents. The human says

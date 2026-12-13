@@ -15,12 +15,29 @@ at the local tag `pre-v6-core` (`git show pre-v6-core:Evidence/`).
 
 Instance action: **none**.
 
+## 0.15.2 - 2026-12-09
+
+Instance action: **mechanical**. Run `python3 scripts/update_instance.py --target <instance>` (dry
+run), review the plan, and re-run with `--apply` (see `docs/UPGRADING.md`). It changes only
+template-owned `managed` files, so an instance already on `0.15.1` canonical needs no manual step.
+
+### Changed
+
+- `docs/UPGRADING.md` (`managed`): new "Settle the instance's working tree first" section, before
+  the update steps. It makes the pre-upgrade rule explicit: commit the instance's uncommitted
+  learner records before updating instead of discarding them with `--allow-dirty`, and expect an
+  instance that appended its own rows to `state/STATE_MANIFEST.yaml` to report `REPLACE EDITED` on
+  the first release that ships a new manifest, with those rows re-appended from the pre-update
+  commit.
+- The StudyState version is `0.15.2`.
+
 ## 0.15.1 - 2026-12-07
 
 Instance action: **mechanical**. Run `python3 scripts/update_instance.py --target <instance>` (dry
 run), review the plan, and re-run with `--apply` (see `docs/UPGRADING.md`). Instances still in
 `legacy` or `dual` layout must complete the `0.15.0` canonical migration
-(`python3 scripts/migrate_identifiers.py --target <instance> --apply`) first.
+(`python3 scripts/migrate_identifiers.py --target <instance> --apply`) first. It changes only
+template-owned `managed` files, so an instance already on `0.15.0` canonical needs no manual step.
 
 ### Changed
 
@@ -31,15 +48,18 @@ run), review the plan, and re-run with `--apply` (see `docs/UPGRADING.md`). Inst
   install; local edit kept`) instead of tripping `REPLACE EDITED` or being overwritten by
   `--replace-edited`. `state/TEMPLATE_LOCK.json` retains the template's digest so a later upstream
   edit to that file still refuses with `REPLACE EDITED`, and `--check` exits `0` once the release
-  is applied. Updated `docs/UPGRADING.md` intro, ownership table, "Read the report" rows
-  (`REPLACE EDITED`, `keep (edited)`), and `--replace-edited` wording to match.
+  is applied. `--replace-edited` leaves files kept in place untouched. Updated `docs/UPGRADING.md`
+  intro, ownership table, "Read the report" rows (`REPLACE EDITED`, both `keep (edited)` cases,
+  the retained digest), and `--replace-edited` wording to match.
 - `scripts/template_ownership.py` (`managed`): moved untracked `SKIP_DIRS` / `SKIP_NAMES` /
-  `SKIP_SUFFIXES` filtering into single-point `template_files()` so Git-backed ownership checks
-  ignore stale untracked caches (such as a leftover pre-0.15.0 `.studydd/` directory) consistently
-  with `_walk()` across `scripts/test_ownership.py`, `scripts/create_instance.py`,
-  `scripts/update_instance.py`, and `scripts/template_release.py` while still failing closed on any
-  explicitly tracked path or other unclassified untracked file; removed the temporary duplicate
-  helpers from `scripts/update_instance.py` and `scripts/template_release.py`.
+  `SKIP_SUFFIXES` filtering into single-point `template_files()`, through the new public
+  `is_skipped_path()`, so Git-backed ownership checks ignore stale untracked caches (such as a
+  leftover pre-0.15.0 `.studydd/` directory) consistently with `_walk()` across
+  `scripts/test_ownership.py`, `scripts/create_instance.py`, `scripts/update_instance.py`, and
+  `scripts/template_release.py` while still failing closed on any explicitly tracked path
+  (including a tracked file inside a cache directory) or other unclassified untracked file;
+  removed the temporary duplicate helpers from `scripts/update_instance.py` and
+  `scripts/template_release.py`.
 - `scripts/test_learner_adaptation.py` and `scripts/test_question_quality.py` (`managed`): switched
   temporary test fixtures from legacy `state/STUDYDD_MODE.yaml` to canonical
   `state/STUDYSTATE_MODE.yaml`.
@@ -125,6 +145,13 @@ and `.studystate/` (or roll back) at any time with
   - Adds `.studystate/` and `.studystate/state_cache.json` to `.gitignore` alongside
     `.studydd/`; `build_context_pack.py` and `compact_state.py` write `.studystate/` (and
     mirror `.studydd/` when gitignored) without dirtying unmigrated legacy instances.
+- **Cross-platform single-writer policy and lock** (`scripts/writer_lock.py`,
+  `protocols/SINGLE_WRITER_POLICY.md`, `.studydd/writer.lock`, `scripts/test_writer_lock.py`,
+  `scripts/test_writer_lock_integration.py`): prevents concurrent agent sessions from corrupting
+  learner state with atomic `O_CREAT | O_EXCL` session leases and PID-tracked operation locks,
+  constant-time token verification (`hmac.compare_digest`), `STUDYSTATE_WRITER_TOKEN` re-entrant
+  propagation across mutating scripts and `scripts/update_instance.py --apply`, and explicit
+  recovery commands (`acquire`, `renew`, `release`, `status`, `break-stale`).
 
 ### Changed
 
@@ -145,6 +172,18 @@ and `.studystate/` (or roll back) at any time with
   `SECURITY.md`, `.github/pull_request_template.md`, `core/MAINTAINING.md`, and `README.md` to
   use canonical `studystate` identifiers and keep dual mode markers in lockstep during
   instantiation.
+- Enforced the single-writer lock across all mutating scripts (`scripts/compact_state.py`,
+  `scripts/init_learner.py`, `scripts/plan_learning_activity.py`,
+  `scripts/record_activity_result.py`, `scripts/record_source_check.py`,
+  `scripts/schedule_review.py`, `scripts/select_next_study_action.py`,
+  `scripts/update_instance.py --apply`) and switched `scripts/state_io.py` (`save_yaml`) to atomic
+  temp-file plus `os.replace` writes.
+- Surfaced active and stale lock status in read-only tools (`scripts/build_context_pack.py`,
+  `scripts/agent_preflight.py`, `scripts/check_studydd.py`) and updated
+  `core/AGENTS.studystate.md`, `AGENTS.md`, `state/STATE_MANIFEST.yaml`, `core/ownership.json`,
+  `docs/architecture.md`, and the session/state-write protocols (`protocols/START_SESSION.md`,
+  `protocols/CLOSE_SESSION.md`, `protocols/STATE_WRITE_POLICY.md`, `protocols/UPDATE_STATE.md`,
+  `protocols/README.md`).
 - The StudyState version is `0.14.0`.
 
 ## 0.13.0 - 2026-12-04

@@ -3,9 +3,11 @@
 A learner instance is cast from the template and then lives on its own. When the
 template improves, `scripts/update_instance.py` brings the instance up to date by
 replacing exactly what the template owns and nothing the learner owns. It is a dry
-run until you pass `--apply`, it never commits, it keeps local edits to files the
-template did not change, and it refuses to overwrite a file changed both upstream
-and locally.
+run until you pass `--apply`, and it never commits. It keeps local edits to files the
+template did not change and refuses to overwrite a file changed both upstream and
+locally: a locally edited file the template has not changed since install stays in place
+as `keep (edited)`, and one the template has also changed is refused unless you say you
+have read the report (see [ADR-0006](adr/0006-keep-unchanged-upstream-edited-managed-files.md)).
 
 Each release in the template's `CHANGELOG.md` states its **instance action**:
 
@@ -30,11 +32,32 @@ An instance's own `PROJECT.md`, `STATE.yaml`, `evidence/`, and `## Local rules` 
 touched. The ProjectState gate, journey tool (`scripts/projectstate_verify.py`), and contract block are updated with ProjectState's
 own `projectstate_update.py`, not by this tool.
 
+## Settle the instance's working tree first
+
+An instance that has been in use is rarely clean, and the update will not write over
+uncommitted changes; `--allow-dirty` would throw them away. Settle the tree before you
+update, on the instance's own private branch:
+
+1. **Commit the working tree; do not discard it.** A tree that sat for a while holds
+   unique, non-regenerable learner records — review state, study notes, a practice log —
+   that exist nowhere else. Commit them unedited, by the project's own rules, so a single
+   `git reset` undoes it. Never use `--allow-dirty` instead.
+2. **Expect a hand-merged manifest to conflict again.** `state/STATE_MANIFEST.yaml` is
+   `managed`, so an instance that appended its own rows to it (marked `# Instance rows:`)
+   always differs from the template's copy. Until the template changes that file the
+   update reports `keep (edited)` and leaves it alone; the first release that ships a new
+   manifest reports `REPLACE EDITED`, and `--replace-edited` then writes the template's
+   copy over the instance's rows. That is expected, not a reason to skip the release:
+   read the report, let the template's copy land, and re-append the instance rows from
+   the commit in step 1 before you commit the update. The same happens on every later
+   release that changes the manifest.
+3. Only then start the update below from that settled checkout.
+
 ## Update an instance
 
 Run the tool from the template checkout. An instance never updates itself.
 
-1. Start the instance from a clean checkout on a private branch:
+1. Start the instance from a clean checkout on a private branch (see the section above):
 
    ```bash
    git -C /path/to/instance switch -c studystate/update
@@ -72,8 +95,15 @@ Each line is one file, or `AGENTS.md#studystate-block` for the block in `AGENTS.
 | `REPLACE EDITED` | both the template and the instance changed the file since it was installed (three-way conflict) |
 | `REPLACE UNKNOWN` | the instance has a different file, and there is no record of what the template installed (no lock entry) |
 | `remove` | the template dropped the file and the instance still has it unedited |
-| `keep (edited)` | either the template has not changed the file since install (local edit kept in place; lock retains the template's digest so a later upstream edit still triggers `REPLACE EDITED`), or the template dropped the file while edited locally (left in place, dropped from the lock) |
+| `keep (edited)` | a locally edited file the update keeps in place: the template has not changed it since install (the lock retains the template's digest, so a later upstream edit still triggers `REPLACE EDITED`, and `--replace-edited` leaves it untouched), or the template dropped the file while it was edited locally (it stays on disk, untracked, and the local edit wins) |
 | `release` | the template moved ownership of the file out of `managed` (listed in `formerly_managed` in `core/ownership.json`); the file stays untouched on disk and is dropped from `state/TEMPLATE_LOCK.json` |
+
+`keep (edited)` therefore means two things depending on the lock: a dropped
+template file that the instance edited (it stays, untracked), or a `managed` file
+the instance edited while the template left it unchanged since install. In the
+second case the lock keeps the template's digest, so a later upstream change to
+that file still shows `REPLACE EDITED` instead of quietly keeping a stale local
+copy.
 
 The tool knows what it installed because `create_instance.py` and every update record
 the sha256 of each managed file in `state/TEMPLATE_LOCK.json`. Comparing the lock, the
@@ -98,6 +128,10 @@ not make the change safe.
 | --- | --- | --- |
 | `--replace-edited` | `REPLACE EDITED` (changed both upstream and locally), `REPLACE UNKNOWN` files, or an edited contract block | the conflicting edits, which then survive only in Git history (unchanged-upstream `keep (edited)` files stay untouched) |
 | `--allow-dirty` | a file the update would write has uncommitted changes, or Git cannot report status | uncommitted edits in those files are lost |
+
+`--replace-edited` does not touch a file reported as `keep (edited)`: the update
+writes nothing for it, so the local edit stays. The flag only takes the edits of a
+file the template also changed, where keeping both versions is impossible.
 
 Refusals without a flag, because the tool cannot make them safe: a target that is not
 a StudyState instance (no `state/STUDYSTATE_MODE.yaml` or legacy `state/STUDYDD_MODE.yaml`),

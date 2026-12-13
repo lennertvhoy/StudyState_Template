@@ -19,7 +19,7 @@
 # Do not edit template_version manually in a learner instance. Use the upgrade
 # protocol in protocols/UPGRADE_INSTANCE_FROM_TEMPLATE.md.
 
-template_version: "0.15.1"
+template_version: "0.15.2"
 template_commit: ""
 naming:
   public_name: StudyState

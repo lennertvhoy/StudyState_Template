@@ -157,8 +157,13 @@ def load_ownership(root: Path) -> Ownership:
     return ownership
 
 
-def _is_skipped_path(rel: str) -> bool:
-    """True when ``rel`` sits inside ``SKIP_DIRS`` or has a skipped name/suffix."""
+def is_skipped_path(rel: str) -> bool:
+    """True when ``rel`` sits inside ``SKIP_DIRS`` or has a skipped name/suffix.
+
+    Runtime caches (``.studystate/``, ``.studydd/``, ``__pycache__/``, ...) are never
+    template content. Tracked paths are exempt at the call site, so a tracked file in
+    one of those directories still fails closed instead of disappearing.
+    """
     parts = Path(rel).parts
     name = parts[-1] if parts else rel
     return (
@@ -175,41 +180,41 @@ def _walk(root: Path) -> list[str]:
         if not path.is_file() or path.is_symlink():
             continue
         rel_posix = rel.as_posix()
-        if _is_skipped_path(rel_posix):
+        if is_skipped_path(rel_posix):
             continue
         files.append(rel_posix)
     return files
 
 
-def template_files(root: Path) -> list[str]:
-    """Every file the template ships, as sorted POSIX paths relative to ``root``.
-
-    Uses Git (tracked plus non-skipped untracked-but-not-ignored) when ``root``
-    is a repository, so uncommitted work is classified too while stale untracked
-    caches in ``SKIP_DIRS`` (such as a leftover pre-0.15.0 ``.studydd/`` dir)
-    match ``_walk()`` without hiding explicitly tracked paths; otherwise walks
-    the tree.
-    """
+def _git_paths(root: Path, *args: str) -> set[str] | None:
     try:
-        tracked_res = subprocess.run(
-            ["git", "ls-files", "--cached", "-z"],
-            cwd=root, capture_output=True, check=False,
-        )
-        untracked_res = subprocess.run(
-            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+        result = subprocess.run(
+            ["git", "ls-files", *args, "-z"],
             cwd=root, capture_output=True, check=False,
         )
     except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return {p for p in result.stdout.decode("utf-8", "replace").split("\0") if p}
+
+
+def template_files(root: Path) -> list[str]:
+    """Every file the template ships, as sorted POSIX paths relative to ``root``.
+
+    Uses Git (tracked plus untracked-but-not-ignored) when ``root`` is a repository,
+    so uncommitted work is classified too; otherwise walks the tree. Untracked files
+    inside ``SKIP_DIRS`` / skip names / skip suffixes (stale runtime caches such as a
+    leftover pre-0.15.0 ``.studydd/`` directory) are dropped here, once, so every
+    Git-backed caller agrees with ``_walk()``; an explicitly tracked path is always
+    kept, so it still fails closed.
+    """
+    tracked = _git_paths(root, "--cached")
+    untracked = _git_paths(root, "--others", "--exclude-standard")
+    if tracked is None or untracked is None:
         return _walk(root)
-    if tracked_res.returncode != 0 or untracked_res.returncode != 0:
-        return _walk(root)
-    tracked = [p for p in tracked_res.stdout.decode("utf-8", "replace").split("\0") if p]
-    untracked = [
-        p for p in untracked_res.stdout.decode("utf-8", "replace").split("\0")
-        if p and not _is_skipped_path(p)
-    ]
-    listed = set(tracked) | set(untracked)
-    return sorted(p for p in listed if (root / p).is_file() and not (root / p).is_symlink())
+    listed = tracked | {p for p in untracked if not is_skipped_path(p)}
+    return sorted({p for p in listed if (root / p).is_file() and not (root / p).is_symlink()})
 
 
 def files_of_class(root: Path, ownership: Ownership, cls: str) -> list[str]:

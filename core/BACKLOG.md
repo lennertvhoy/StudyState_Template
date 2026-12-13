@@ -19,6 +19,19 @@ in `STATE.yaml`; this file holds work that is not immediate.
 ## Next
 
 No immediate template maintenance items queued; open product choices remain under `## Needs an owner decision`.
+The next release waits on those owner decisions.
+
+## Decisions
+
+- 2026-12-09: **StatePort `main` stays local for now; the local dual-read merge is enough.** The open
+  question was whether to push the merged StatePort `main` so CI runs on it. A push does not start CI:
+  `validate.yml` and `ai-vertical-preflight.yml` have no `push:` trigger (they run on `pull_request` to
+  `main` or `workflow_dispatch`), and `public-release-driver.yml` is `workflow_dispatch`-only, so pushing
+  changes no check result. The merge itself (`ea668257`, now contained in StatePort `main`) was verified
+  locally (Phase 2 readiness READY, 10/10 probes; consumer contract 4/4) and the goal advanced on top of it
+  through 0.15.1. Both `main` branches stay local until the owner pushes (both are far ahead of
+  `origin/main`). To revisit: push `main` with `git push origin main` in either repo when ready, or open a
+  same-repo pull request / dispatch `validate.yml` to run the self-hosted CI without pushing `main`.
 
 ## Add-ons
 
@@ -27,12 +40,19 @@ No immediate template maintenance items queued; open product choices remain unde
 
 ## Done
 
-- 0.15.1 (2026-12-07): mechanical release bundling ADR-0006 `keep (edited)` and three-way
-  `REPLACE EDITED` documentation in `docs/UPGRADING.md`, canonical `STUDYSTATE_MODE.yaml` fixtures
-  in `scripts/test_learner_adaptation.py` and `scripts/test_question_quality.py`, and single-point
-  untracked `SKIP_DIRS` filtering in `scripts/template_ownership.py` (`template_files()`),
-  removing the temporary duplicate helpers from `scripts/update_instance.py` and
-  `scripts/template_release.py`.
+- 0.15.2 (2026-12-09): cut release `0.15.2` (`Instance action: mechanical`) shipping the settled
+  pre-upgrade rule in `docs/UPGRADING.md`: settle the instance's working tree by committing its
+  uncommitted learner records (never discard them with `--allow-dirty`), and expect a hand-merged
+  `state/STATE_MANIFEST.yaml` to report `REPLACE EDITED` again whenever the template ships a new
+  manifest, re-appending the instance rows from the pre-update commit.
+- 0.15.1 (2026-12-07): cut release `0.15.1` (`Instance action: mechanical`) as the mechanical release
+  bundling the queued `managed` cleanups: ADR-0006 `keep (edited)` and three-way `REPLACE EDITED`
+  documentation in `docs/UPGRADING.md` (both `keep (edited)` cases, the retained template digest, and
+  that `--replace-edited` leaves kept files untouched), canonical `STUDYSTATE_MODE.yaml` fixtures in
+  `scripts/test_learner_adaptation.py` and `scripts/test_question_quality.py`, and single-point
+  untracked `SKIP_DIRS` filtering in `scripts/template_ownership.py` (`template_files()`, tracked
+  paths still fail closed) while the temporary duplicate helpers left `scripts/update_instance.py`
+  and `scripts/template_release.py`.
 - 0.15.0 rollout (2026-12-07): completed the `0.15.0` migration sequence (template `.studydd/`
   pre-step cleanup plus active learner instance migrations to `canonical` layout and `0.15.0`
   under Decisions 1 and 2 — mechanical upgrade for standard/bootstrap instances and dedicated
@@ -57,7 +77,7 @@ No immediate template maintenance items queued; open product choices remain unde
   `scripts/studystate_paths.py` dual-read/split-brain resolver, reversible `scripts/migrate_identifiers.py`
   (`legacy` <-> `dual` <-> `canonical`, with `--rollback`), `scripts/test_identifier_migration.py`,
   ADR-0005, and coordinated StatePort dual-read integration contract (`docs/stateport-integration.md`).
-- Unreleased (on `main` after 0.13.0): single-writer policy (`scripts/writer_lock.py`,
+- 0.14.0: Single-writer policy (`scripts/writer_lock.py`,
   `protocols/SINGLE_WRITER_POLICY.md`, `.studydd/writer.lock`) with atomic `O_CREAT | O_EXCL`
   session leases and PID-tracked operation locks, constant-time token verification and
   `STUDYSTATE_WRITER_TOKEN` re-entrant propagation across all mutating scripts and

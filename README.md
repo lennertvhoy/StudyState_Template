@@ -188,7 +188,7 @@ MIT. See `LICENSE.md`.
 
 ## Status
 
-v0.15.1. The template is a ProjectState v6 repository with a short contract; canonical
+v0.15.2. The template is a ProjectState v6 repository with a short contract; canonical
 `studystate` machine identifiers are the sole shipped layout (Phase 2 alias retirement
 complete, with read-only legacy marker reading and one-step migration in
 `scripts/migrate_identifiers.py`); spaced reviews run on the FSRS-5
