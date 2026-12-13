@@ -4,8 +4,6 @@
 
 **Repo-native study brain for coding agents.**
 
-[Open Engineering Workshop](https://lennertvhoy.github.io/) · [Field Guide: StudyState](https://lennertvhoy.github.io/Lenny_Guides/workflows/studystate/) · [FSRS-5 Readiness Visualizer](https://lennertvhoy.github.io/Lenny_Guides/interactive/fsrs-readiness-visualizer/)
-
 StudyState is not a human-facing app. It is a study brain that a coding agent (Codex, Claude
 Code, Kimi Code, Cursor, or similar) operates inside a Git repository. You say "Start a
 StudyState session"; the agent runs the learning loop and keeps your study library, tutor
