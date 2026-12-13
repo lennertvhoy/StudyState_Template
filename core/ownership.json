@@ -36,6 +36,7 @@
     ],
     "template_only": [
       ".github/workflows/validate.yml",
+      "ARCHITECTURE.md",
       "CHANGELOG.md",
       "PROJECT.md",
       "pyproject.toml",
