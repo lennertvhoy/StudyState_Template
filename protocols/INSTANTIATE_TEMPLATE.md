@@ -19,12 +19,12 @@ Before casting, confirm the source template:
   checkouts may say `StudyDD_Template`)
 - remote: `https://github.com/lennertvhoy/StudyState_Template.git` (the legacy
   `StudyDD_Template` URL redirects to it and is still accepted)
-- `state/STUDYDD_MODE.yaml` says `mode: template`
+- `state/STUDYSTATE_MODE.yaml` says `mode: template`
 
 A fork, or a copy made with GitHub's "Use this template" button, works under any name: the mode
 marker decides, not the remote. If the source repo does not look like the template (no
-`state/STUDYDD_MODE.yaml`, or a mode other than `template`), stop and ask the learner for the
-correct template path or remote.
+`state/STUDYSTATE_MODE.yaml` or legacy `state/STUDYDD_MODE.yaml`, or a mode other than `template`),
+stop and ask the learner for the correct template path or remote.
 
 ## Target Directory Selection
 
@@ -53,11 +53,11 @@ The script:
    `## Local rules` and `## Owner directives`);
 3. starts a fresh Git history on `main`, adds the remote, and keeps the learner's own git
    identity when one is configured;
-4. switches `state/STUDYDD_MODE.yaml` to `mode: bootstrap`, keeping its comments;
-5. records the template version and commit in `state/STUDYDD_TEMPLATE_VERSION.yaml` and a
-   lock of the template files in `state/TEMPLATE_LOCK.json`, which `scripts/update_instance.py`
-   uses later;
-6. runs `python3 scripts/check_studydd.py` and prints the start prompt.
+4. switches `state/STUDYSTATE_MODE.yaml` to `mode: bootstrap`, keeping its comments;
+5. records the template version and commit in `state/STUDYSTATE_TEMPLATE_VERSION.yaml`
+   and a lock of the template files in `state/TEMPLATE_LOCK.json`, which
+   `scripts/update_instance.py` uses later;
+6. runs `python3 scripts/check_studystate.py` and prints the start prompt.
 
 Nothing is committed or pushed. The instance's ProjectState gate
 (`python3 scripts/projectstate_gate.py`) fails until the outcome and the first journey are
@@ -68,10 +68,15 @@ recorded. That is honest, not a fault.
 Inside the new instance only:
 
 1. Open `PROMPTS/coding_agent_start_prompt.md` and follow it.
-2. Initialize the learner profile, first target, skill map, sources, and next action. Draft
-   the User and Outcome in `PROJECT.md` from the learner's words and ask them to confirm.
-3. Only after that, set `state/STUDYDD_MODE.yaml` to `mode: learner_instance` and run
-   `python3 scripts/check_studydd.py` again.
+2. Run `python3 scripts/init_learner.py` (see `PROMPTS/coding_agent_start_prompt.md`) to
+   initialize the learner profile, first target, skill map, and first `NEXT_ACTIONS.md` line,
+   flip `state/STUDYSTATE_MODE.yaml` to `mode: learner_instance`, and validate with
+   `python3 scripts/check_studystate.py`. Register trusted sources in `sources/SOURCE_INDEX.md`,
+   and draft the User and Outcome in `PROJECT.md` from the learner's words and ask them to
+   confirm.
+3. If initializing manually instead of using `scripts/init_learner.py`, only after the learner
+   profile and first target exist, set `state/STUDYSTATE_MODE.yaml` to `mode: learner_instance`
+   and run `python3 scripts/check_studystate.py` again.
 4. Make the first commit, and push only if the learner explicitly asks:
 
    ```bash
@@ -104,12 +109,12 @@ Use this only when the script cannot run. A hand-made copy has no template lock,
 4. Delete every file that `core/ownership.json` classifies as `template_only` (the template's
    changelog, maintenance notes, update tools, and their tests), including `core/` itself.
 5. `rm -rf .git`, then `git init -b main` and `git remote add origin <url>`.
-6. Set `mode: bootstrap` and add a `template_origin` line in `state/STUDYDD_MODE.yaml`, then run
-   `python3 scripts/check_studydd.py`.
+6. Set `mode: bootstrap` and add a `template_origin` line in `state/STUDYSTATE_MODE.yaml`,
+   then run `python3 scripts/check_studystate.py`.
 
 ## After Instantiation
 
-1. Confirm the new repo is a learner instance (`state/STUDYDD_MODE.yaml`).
+1. Confirm the new repo is a learner instance (`state/STUDYSTATE_MODE.yaml`).
 2. Initialize the learner profile and first target only inside the new instance.
 3. Never return to the template repo to make learner-specific edits.
 

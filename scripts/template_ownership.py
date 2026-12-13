@@ -27,13 +27,24 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import studystate_paths as sp  # noqa: E402
+
 OWNERSHIP_PATH = "core/ownership.json"
 LOCK_PATH = "state/TEMPLATE_LOCK.json"
-VERSION_PATH = "state/STUDYDD_TEMPLATE_VERSION.yaml"
-MODE_PATH = "state/STUDYDD_MODE.yaml"
+CANONICAL_VERSION_PATH = sp.CANONICAL_VERSION_PATH
+LEGACY_VERSION_PATH = sp.LEGACY_VERSION_PATH
+VERSION_PATH = CANONICAL_VERSION_PATH
+VERSION_PATHS = sp.VERSION_PATHS
+CANONICAL_MODE_PATH = sp.CANONICAL_MODE_PATH
+LEGACY_MODE_PATH = sp.LEGACY_MODE_PATH
+MODE_PATH = CANONICAL_MODE_PATH
+MODE_PATHS = sp.MODE_PATHS
 AGENTS_PATH = "AGENTS.md"
 CORE_BLOCK_PATH = "core/AGENTS.studystate.md"
 
@@ -44,8 +55,8 @@ BLOCK_END = "<!-- studystate:managed:end -->"
 BLOCK_END_RE = re.compile(r"^" + re.escape(BLOCK_END) + r"[ \t]*$", re.MULTILINE)
 
 SKIP_DIRS = {
-    ".git", ".venv", ".studydd", "__pycache__", ".pytest_cache", ".mypy_cache",
-    ".ruff_cache", ".worktrees", "node_modules",
+    ".git", ".venv", ".studystate", ".studydd", "__pycache__", ".pytest_cache", ".mypy_cache",
+    ".ruff_cache", ".worktrees", ".claude", ".opencode", "node_modules",
 }
 SKIP_NAMES = {".DS_Store"}
 SKIP_SUFFIXES = {".pyc", ".pyo"}
@@ -97,6 +108,7 @@ def encode_text(text: str, eol: str) -> bytes:
 @dataclass(frozen=True)
 class Ownership:
     patterns: tuple[tuple[str, str], ...]  # (class, pattern)
+    formerly_managed: frozenset[str] = frozenset()
 
     def matches(self, rel: str) -> list[tuple[str, str]]:
         return [(cls, pat) for cls, pat in self.patterns if fnmatch.fnmatchcase(rel, pat)]
@@ -111,6 +123,13 @@ class Ownership:
         if len(winners) > 1:
             raise OwnershipError(f"{rel} is matched equally well by classes {sorted(winners)}")
         return winners.pop()
+
+
+def _is_valid_rel_path(rel: str) -> bool:
+    if not isinstance(rel, str) or not rel or "\\" in rel:
+        return False
+    parts = rel.split("/")
+    return not rel.startswith("/") and ":" not in parts[0] and not any(p in {"", ".", ".."} for p in parts)
 
 
 def load_ownership(root: Path) -> Ownership:
@@ -128,7 +147,25 @@ def load_ownership(root: Path) -> Ownership:
         if not isinstance(entries, list) or not all(isinstance(p, str) and p for p in entries):
             raise OwnershipError(f"{OWNERSHIP_PATH} class {cls!r} must be a list of non-empty patterns")
         patterns.extend((cls, p.replace("**", "*")) for p in entries)
-    return Ownership(tuple(patterns))
+    raw_formerly = data.get("formerly_managed", [])
+    if not isinstance(raw_formerly, list) or not all(_is_valid_rel_path(p) for p in raw_formerly):
+        raise OwnershipError(f"{OWNERSHIP_PATH} formerly_managed must be a list of relative POSIX paths")
+    ownership = Ownership(tuple(patterns), frozenset(raw_formerly))
+    for rel in raw_formerly:
+        if ownership.classify(rel) == "managed":
+            raise OwnershipError(f"{OWNERSHIP_PATH} formerly_managed lists {rel!r}, which is still managed")
+    return ownership
+
+
+def _is_skipped_path(rel: str) -> bool:
+    """True when ``rel`` sits inside ``SKIP_DIRS`` or has a skipped name/suffix."""
+    parts = Path(rel).parts
+    name = parts[-1] if parts else rel
+    return (
+        any(part in SKIP_DIRS for part in parts)
+        or name in SKIP_NAMES
+        or Path(name).suffix in SKIP_SUFFIXES
+    )
 
 
 def _walk(root: Path) -> list[str]:
@@ -137,29 +174,42 @@ def _walk(root: Path) -> list[str]:
         rel = path.relative_to(root)
         if not path.is_file() or path.is_symlink():
             continue
-        if any(part in SKIP_DIRS for part in rel.parts) or path.name in SKIP_NAMES or path.suffix in SKIP_SUFFIXES:
+        rel_posix = rel.as_posix()
+        if _is_skipped_path(rel_posix):
             continue
-        files.append(rel.as_posix())
+        files.append(rel_posix)
     return files
 
 
 def template_files(root: Path) -> list[str]:
     """Every file the template ships, as sorted POSIX paths relative to ``root``.
 
-    Uses Git (tracked plus untracked-but-not-ignored) when ``root`` is a
-    repository, so uncommitted work is classified too; otherwise walks the tree.
+    Uses Git (tracked plus non-skipped untracked-but-not-ignored) when ``root``
+    is a repository, so uncommitted work is classified too while stale untracked
+    caches in ``SKIP_DIRS`` (such as a leftover pre-0.15.0 ``.studydd/`` dir)
+    match ``_walk()`` without hiding explicitly tracked paths; otherwise walks
+    the tree.
     """
     try:
-        result = subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        tracked_res = subprocess.run(
+            ["git", "ls-files", "--cached", "-z"],
+            cwd=root, capture_output=True, check=False,
+        )
+        untracked_res = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
             cwd=root, capture_output=True, check=False,
         )
     except OSError:
         return _walk(root)
-    if result.returncode != 0:
+    if tracked_res.returncode != 0 or untracked_res.returncode != 0:
         return _walk(root)
-    listed = [p for p in result.stdout.decode("utf-8", "replace").split("\0") if p]
-    return sorted({p for p in listed if (root / p).is_file() and not (root / p).is_symlink()})
+    tracked = [p for p in tracked_res.stdout.decode("utf-8", "replace").split("\0") if p]
+    untracked = [
+        p for p in untracked_res.stdout.decode("utf-8", "replace").split("\0")
+        if p and not _is_skipped_path(p)
+    ]
+    listed = set(tracked) | set(untracked)
+    return sorted(p for p in listed if (root / p).is_file() and not (root / p).is_symlink())
 
 
 def files_of_class(root: Path, ownership: Ownership, cls: str) -> list[str]:
@@ -243,20 +293,18 @@ def write_lock(root: Path, version: str, commit: str, files: dict[str, str], blo
 
 
 def template_version(root: Path) -> str:
-    """The template's version, read without a YAML parser."""
-    text = (root / VERSION_PATH).read_text(encoding="utf-8")
-    match = re.search(r"^template_version:\s*[\"']?([^\"'\s#]+)", text, re.MULTILINE)
-    if not match:
-        raise OwnershipError(f"{VERSION_PATH} has no template_version")
-    return match.group(1)
+    """The template's version, read without a YAML parser (canonical or legacy)."""
+    try:
+        return sp.read_template_version_scalar(root)
+    except (FileNotFoundError, ValueError, sp.IdentifierConflictError) as exc:
+        raise OwnershipError(str(exc)) from exc
 
 
 def read_mode(root: Path) -> str | None:
-    path = root / MODE_PATH
-    if not path.is_file():
-        return None
-    match = re.search(r"^mode:\s*[\"']?([A-Za-z_]+)", path.read_text(encoding="utf-8"), re.MULTILINE)
-    return match.group(1) if match else None
+    try:
+        return sp.read_mode_scalar(root)
+    except sp.IdentifierConflictError as exc:
+        raise OwnershipError(str(exc)) from exc
 
 
 def git_head(root: Path) -> str:

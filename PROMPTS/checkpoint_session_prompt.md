@@ -6,7 +6,7 @@ Use this prompt for mixed-review or exam-style checkpoint sessions.
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Setup
 
@@ -54,4 +54,4 @@ Be strict. Checkpoints exist to find gaps, not to inflate readiness.
 4. Propose conservative readiness updates using `protocols/READINESS_POLICY.md`.
 5. Add review items for weak or repaired answers.
 6. Propose the next action in `NEXT_ACTIONS.md`.
-7. Run `python3 scripts/check_studydd.py`.
+7. Run `python3 scripts/check_studystate.py`.

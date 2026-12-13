@@ -13,8 +13,11 @@ targets, reviews, sessions, sources, local rules, or the ProjectState files; it
 never commits. Without ``--apply`` it writes nothing.
 
 A file the instance edited since it was cast is never overwritten silently: the
-lock records what the template installed, so an edit is detected and the update
-refuses unless ``--replace-edited`` says you have read the report.
+lock records what the template installed. When the template did not change that
+file since install, the local edit is kept in place (``keep (edited)``) without
+refusing while the lock retains the template's digest; when the template also
+changed the file (or has no install record), the update refuses unless
+``--replace-edited`` says you have read the report.
 
 Exit codes: 0 ok (dry run complete, applied, or already current); 1 only with
 ``--check`` when a change is needed; 2 refused or invalid.
@@ -34,7 +37,13 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 
-import template_ownership as own
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import studystate_paths as sp  # noqa: E402
+import template_ownership as own  # noqa: E402
+from writer_lock import WriterLockError, inspect_lock, writer_lock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 VALID_TARGET_MODES = {"bootstrap", "learner_instance"}
@@ -44,7 +53,7 @@ AGENTS_BLOCK = "AGENTS.md#studystate-block"
 @dataclass
 class Action:
     path: str
-    kind: str  # add, replace, replace_edited, replace_unknown, remove, keep_edited, none
+    kind: str  # add, replace, replace_edited, replace_unknown, remove, keep_edited, release, none
     detail: str = ""
 
 
@@ -64,9 +73,21 @@ def check_target(target: Path) -> None:
         raise Refusal("target is the template itself; give a learner instance")
     mode = own.read_mode(target)
     if mode is None:
-        raise Refusal("target has no state/STUDYDD_MODE.yaml: it is not a StudyState instance")
+        raise Refusal(
+            f"target has no {sp.CANONICAL_MODE_PATH} or {sp.LEGACY_MODE_PATH}: it is not a StudyState instance"
+        )
     if mode not in VALID_TARGET_MODES:
         raise Refusal(f"target is in mode {mode!r}; only {sorted(VALID_TARGET_MODES)} can be updated")
+    if sp.present_version_paths(target):
+        own.template_version(target)  # fails closed if canonical and legacy version files disagree
+    layout = sp.detect_layout(target)
+    if layout != "canonical":
+        raise Refusal(
+            f"target is in {layout!r} identifier layout; release 0.15.0+ requires canonical layout "
+            "(state/STUDYSTATE_*.yaml only). Run "
+            f"`python3 scripts/migrate_identifiers.py --target {target} --apply`, review and commit, "
+            "then re-run update_instance.py (see docs/UPGRADING.md)"
+        )
 
 
 def check_lock_entry(ownership: own.Ownership, rel: str) -> None:
@@ -78,7 +99,7 @@ def check_lock_entry(ownership: own.Ownership, rel: str) -> None:
     parts = rel.replace("\\", "/").split("/")
     if not rel or rel.startswith(("/", "\\")) or ":" in parts[0] or any(part in {"", ".", ".."} for part in parts):
         raise Refusal(f"{own.LOCK_PATH} lists a malformed path: {rel!r}")
-    if ownership.classify(rel) != "managed":
+    if ownership.classify(rel) != "managed" and rel not in ownership.formerly_managed:
         raise Refusal(
             f"{own.LOCK_PATH} lists {rel}, which the template does not own; the lock is damaged or was edited by hand. "
             "Remove that entry, or recreate the lock by converting the instance (docs/UPGRADING.md)"
@@ -118,6 +139,8 @@ def plan_files(target: Path, ownership: own.Ownership, lock: dict | None) -> tup
             actions.append(Action(rel, "replace_unknown", "no record of what the template installed here"))
         elif current == locked_files[rel]:
             actions.append(Action(rel, "replace"))
+        elif new == locked_files[rel]:
+            actions.append(Action(rel, "keep_edited", "template unchanged since install; local edit kept"))
         else:
             actions.append(Action(rel, "replace_edited", "edited in the instance since it was installed"))
 
@@ -126,6 +149,9 @@ def plan_files(target: Path, ownership: own.Ownership, lock: dict | None) -> tup
         check_lock_entry(ownership, rel)
     for rel, installed in sorted(locked_files.items()):
         if rel in managed_set:
+            continue
+        if rel in ownership.formerly_managed:
+            actions.append(Action(rel, "release", "ownership moved out of managed; file kept in place and dropped from lock"))
             continue
         destination = safe_destination(target, rel)
         if not destination.is_file():
@@ -150,7 +176,8 @@ def plan_agents(target: Path, lock: dict | None, version: str) -> tuple[Action, 
     if block is None:
         raise Refusal(
             "AGENTS.md has no studystate:managed block (an instance cast before release 0.12.0). "
-            "Merge it by hand once; see docs/UPGRADING.md, 'Convert an older instance'."
+            "Run scripts/convert_legacy_agents.py --target <instance> or merge it by hand once; "
+            "see docs/UPGRADING.md, 'Convert an older instance'."
         )
 
     new_inner = (ROOT / own.CORE_BLOCK_PATH).read_text(encoding="utf-8")
@@ -200,7 +227,7 @@ def _set_scalar(text: str, key: str, value: str) -> str:
 
 
 def merge_version_file(text: str, *, from_version: str, to_version: str, commit: str, today: str, note: str) -> str:
-    """Record an upgrade in STUDYDD_TEMPLATE_VERSION.yaml without disturbing its comments.
+    """Record an upgrade in the template-version file without disturbing its comments.
 
     Only the three scalar keys and the ``upgrade_history`` list change. The new
     list item copies the indentation of the existing items so the YAML stays valid.
@@ -269,10 +296,13 @@ def apply_plan(
     target: Path, actions: list[Action], managed: list[str], agents_text: str | None,
     version: str, commit: str, from_version: str, today: str,
 ) -> None:
-    counts = {"add": 0, "replace": 0, "remove": 0}
+    counts = {"add": 0, "replace": 0, "remove": 0, "release": 0}
     for action in actions:
         if action.path == AGENTS_BLOCK:
             continue  # the block is written below, inside AGENTS.md
+        if action.kind == "release":
+            counts["release"] += 1
+            continue  # file moved out of managed: leave it untouched and omit it from the rewritten lock
         destination = target / action.path
         if action.kind in {"add", "replace", "replace_edited", "replace_unknown"}:
             source = ROOT / action.path
@@ -293,18 +323,27 @@ def apply_plan(
         _text, eol = own.read_text_eol(target / own.AGENTS_PATH)
         atomic_write(target / own.AGENTS_PATH, own.encode_text(agents_text, eol))
 
-    note = (
-        f"Mechanical update by scripts/update_instance.py: {counts['add']} added, "
-        f"{counts['replace']} replaced, {counts['remove']} removed. Learner state untouched."
+    content_changed = bool(
+        counts["add"] or counts["replace"] or counts["remove"]
+        or agents_text is not None or from_version != version
     )
-    version_path = target / own.VERSION_PATH
-    if version_path.is_file():
+    version_path = target / sp.CANONICAL_VERSION_PATH
+    if content_changed and version_path.is_file():
+        released_part = f", {counts['release']} released" if counts["release"] else ""
+        note = (
+            f"Mechanical update by scripts/update_instance.py: {counts['add']} added, "
+            f"{counts['replace']} replaced, {counts['remove']} removed{released_part}. Learner state untouched."
+        )
         text, eol = own.read_text_eol(version_path)
-        merged = merge_version_file(text, from_version=from_version, to_version=version, commit=commit, today=today, note=note)
+        merged = merge_version_file(
+            text, from_version=from_version, to_version=version, commit=commit, today=today, note=note
+        )
         atomic_write(version_path, own.encode_text(merged, eol))
 
     block = own.find_block(own.read_text_eol(target / own.AGENTS_PATH)[0])
-    files = {rel: own.digest_file(target / rel) for rel in managed if (target / rel).is_file()}
+    # Record the template's digest (not the instance's) so locally edited files kept when
+    # upstream was unchanged still trigger REPLACE EDITED on a later upstream change.
+    files = {rel: own.digest_file(ROOT / rel) for rel in managed if (target / rel).is_file()}
     own.write_lock(target, version, commit, files, own.block_digest(block.inner) if block else None)
 
 
@@ -317,6 +356,7 @@ LABELS = {
     "replace_unknown": "REPLACE UNKNOWN",
     "remove": "remove",
     "keep_edited": "keep (edited)",
+    "release": "release",
 }
 
 
@@ -327,7 +367,7 @@ def print_report(actions: list[Action], target: Path, version: str, from_version
     print(f"Target:   {target}")
     print(f"Lock:     {'present' if lock else 'absent (no record of what the template installed)'}")
     print("")
-    for kind in ("add", "replace", "replace_edited", "replace_unknown", "remove", "keep_edited"):
+    for kind in ("add", "replace", "replace_edited", "replace_unknown", "remove", "keep_edited", "release"):
         group = [a for a in actions if a.kind == kind]
         if not group:
             continue
@@ -340,8 +380,12 @@ def print_report(actions: list[Action], target: Path, version: str, from_version
         print("")
     unchanged = len(actions) - len(changing)
     print(f"Unchanged: {unchanged}. Learner state, targets, reviews, sessions, sources, local rules, and the ProjectState files are never touched.")
-    print("ProjectState gate and block: update them with ProjectState's own projectstate_update.py.")
+    print("ProjectState gate, journey tool, and block: update them with ProjectState's own projectstate_update.py.")
     if not apply:
+        wl_status = inspect_lock(target)
+        if wl_status.state != "unlocked":
+            wl_owner = (wl_status.record or {}).get("owner", "<unknown>")
+            print(f"Writer lock: {wl_status.state} (owner: {wl_owner}); --apply will refuse until released or cleared.")
         print("Dry run: nothing was written. Re-run with --apply to write.")
 
 
@@ -350,7 +394,9 @@ def print_report(actions: list[Action], target: Path, version: str, from_version
 
 def run(args: argparse.Namespace) -> int:
     if own.read_mode(ROOT) != "template":
-        raise Refusal("run this from the template checkout (state/STUDYDD_MODE.yaml must say mode: template)")
+        raise Refusal(
+            f"run this from the template checkout ({sp.CANONICAL_MODE_PATH} or {sp.LEGACY_MODE_PATH} must say mode: template)"
+        )
     target = Path(args.target).resolve() if not Path(args.target).is_symlink() else Path(args.target)
     check_target(target)
 
@@ -361,10 +407,17 @@ def run(args: argparse.Namespace) -> int:
 
     version = own.template_version(ROOT)
     lock = own.read_lock(target)
-    from_version = (lock or {}).get("template_version") or "unknown"
+    from_version = (lock or {}).get("template_version")
+    if not from_version:
+        from_version = own.template_version(target) if sp.present_version_paths(target) else "unknown"
 
     actions, managed = plan_files(target, ownership, lock)
-    agents_action, agents_text = plan_agents(target, lock, version)
+    try:
+        agents_action, agents_text = plan_agents(target, lock, version)
+    except Refusal as exc:
+        if not args.json and "no studystate:managed block" in str(exc):
+            print_report(actions, target, version, from_version, lock, args.apply)
+        raise
     actions.append(agents_action)
 
     unsafe = [a for a in actions if a.kind in {"replace_edited", "replace_unknown"}]
@@ -375,14 +428,25 @@ def run(args: argparse.Namespace) -> int:
             "review the report, then pass --replace-edited to overwrite them (the edits survive only in Git history)"
         )
 
-    needs_change = any(a.kind != "none" for a in actions) or (lock or {}).get("template_version") != version
+    managed_set = set(managed)
+    needs_change = (
+        lock is None
+        or lock.get("template_version") != version
+        or any(
+            a.kind != "none" and not (a.kind == "keep_edited" and a.path in managed_set)
+            for a in actions
+        )
+    )
 
     # The guard protects uncommitted work, so it applies only when something would be written.
     if needs_change and not args.allow_dirty:
         writing = [a.path for a in actions if a.kind in {"add", "replace", "replace_edited", "replace_unknown", "remove"} and a.path != AGENTS_BLOCK]
         if agents_text is not None:
             writing.append(own.AGENTS_PATH)
-        writing += [own.VERSION_PATH, own.LOCK_PATH]
+        if writing or from_version != version:
+            if (target / sp.CANONICAL_VERSION_PATH).is_file():
+                writing.append(sp.CANONICAL_VERSION_PATH)
+        writing.append(own.LOCK_PATH)
         dirty = dirty_paths(target, writing)
         if dirty:
             print_report(actions, target, version, from_version, lock, args.apply)
@@ -401,9 +465,10 @@ def run(args: argparse.Namespace) -> int:
         print_report(actions, target, version, from_version, lock, args.apply)
 
     if args.apply and needs_change:
-        apply_plan(target, actions, managed, agents_text, version, own.git_head(ROOT), from_version, date.today().isoformat())
+        with writer_lock(target, owner="script:update_instance.py", purpose=f"update_instance:{version}"):
+            apply_plan(target, actions, managed, agents_text, version, own.git_head(ROOT), from_version, date.today().isoformat())
         print("Applied. Review `git diff`, run the instance's checks, then commit. Nothing was committed.")
-        print("  python3 scripts/check_studydd.py")
+        print(f"  python3 {sp.CANONICAL_CHECK_SCRIPT}")
         return 0
     if args.check and needs_change:
         return 1
@@ -416,14 +481,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Write the update (default is a dry run)")
     parser.add_argument("--check", action="store_true", help="Dry run that exits 1 when a change is needed")
     parser.add_argument("--json", action="store_true", help="Print the plan as JSON")
-    parser.add_argument("--replace-edited", action="store_true", help="Overwrite files and blocks edited in the instance")
+    parser.add_argument("--replace-edited", action="store_true", help="Overwrite conflicting edited files, unknown files, and edited contract blocks")
     parser.add_argument("--allow-dirty", action="store_true", help="Skip the uncommitted-changes check")
     args = parser.parse_args(argv)
     if args.apply and args.check:
         parser.error("--apply and --check are mutually exclusive")
     try:
         return run(args)
-    except (Refusal, own.OwnershipError) as exc:
+    except (Refusal, own.OwnershipError, WriterLockError) as exc:
         print(f"Refused: {exc}", file=sys.stderr)
         return 2
 

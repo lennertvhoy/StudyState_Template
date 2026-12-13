@@ -32,7 +32,7 @@ Initialize this StudyState instance for me. I want to prepare for an interview. 
 
 - Let the agent propose state updates.
 - Confirm or correct them.
-- Ask the agent to run `python3 scripts/check_studydd.py`.
+- Ask the agent to run `python3 scripts/check_studystate.py`.
 - Inspect `NEXT_ACTIONS.md` for the next study move.
 
 ## Tips

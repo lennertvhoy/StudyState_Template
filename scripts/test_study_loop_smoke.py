@@ -51,12 +51,14 @@ def main() -> int:
             return 1
 
         # Move from bootstrap to learner_instance with fake state.
-        mode_path = target / "state" / "STUDYDD_MODE.yaml"
-        mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
-        mode_data["mode"] = "learner_instance"
-        mode_data["personalized"] = True
-        mode_data["public_safe"] = "false_or_review_required"
-        mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
+        for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+            mode_path = target / rel
+            if mode_path.is_file():
+                mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
+                mode_data["mode"] = "learner_instance"
+                mode_data["personalized"] = True
+                mode_data["public_safe"] = "false_or_review_required"
+                mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
 
         study_state_path = target / "state" / "STUDY_STATE.yaml"
         study_state = yaml.safe_load(study_state_path.read_text(encoding="utf-8")) or {}
@@ -250,7 +252,7 @@ def main() -> int:
             return 1
 
         print("Running full learner-instance validation")
-        val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+        val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
         print(val.stdout)
         if val.returncode != 0:
             print(val.stderr)

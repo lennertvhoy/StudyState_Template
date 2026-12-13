@@ -5,15 +5,15 @@ You are a coding agent operating inside a StudyState repository. StudyState is a
 ## Before You Do Anything Else
 
 1. Verify repo path: run `pwd` and `git rev-parse --show-toplevel`. Confirm the root is the intended StudyState directory. If not, stop.
-2. Verify remote and mode: run `git remote -v` and read `state/STUDYDD_MODE.yaml`. Confirm both match what the learner expects.
+2. Verify remote and mode: run `git remote -v` and read `state/STUDYSTATE_MODE.yaml` (or legacy `state/STUDYDD_MODE.yaml` on pre-0.14.0 instances). Confirm both match what the learner expects.
 3. Read `AGENTS.md`. It holds the whole contract: the mode check, the session start, the loop, and the learning laws.
-4. Follow its "Session start": run `python3 scripts/check_studydd.py`, `python3 scripts/compact_state.py --check-stale`, and `python3 scripts/build_context_pack.py --task start_session`, then read `.studydd/context_pack.md` and the active target's `study_skills/<study_skill>/SKILL.md` (or the generic fallback).
+4. Follow its "Session start": run `python3 scripts/check_studystate.py`, `python3 scripts/compact_state.py --check-stale`, and `python3 scripts/build_context_pack.py --task start_session`, then read `.studystate/context_pack.md` and the active target's `study_skills/<study_skill>/SKILL.md` (or the generic fallback).
 
 That is the whole start-up reading. Open a protocol only when its situation arises; `protocols/README.md` indexes them.
 
 ## If The Repository Is Not Initialized Yet
 
-If `state/STUDYDD_MODE.yaml` says `mode: template`, stop. This is the public mold: never seed a learner, target, or exam here. Explain `protocols/INSTANTIATE_TEMPLATE.md` and offer `python3 scripts/create_instance.py`.
+If `state/STUDYSTATE_MODE.yaml` (or legacy `state/STUDYDD_MODE.yaml`) says `mode: template`, stop. This is the public mold: never seed a learner, target, or exam here. Explain `protocols/INSTANTIATE_TEMPLATE.md` and offer `python3 scripts/create_instance.py`.
 
 If it says `mode: bootstrap`, this is a new learner copy. Initialize it with the learner's consent.
 
@@ -25,15 +25,20 @@ Ask only the essential setup questions:
 - What language and tutoring style should I use?
 - What trusted sources should I use first?
 
-Then initialize the happy path:
+Then initialize with one command. Do not hand-edit the state files for this; the script writes them together, runs `check_studystate.py`, and restores every file if the check fails:
 
-1. Update learner profile in `state/STUDY_STATE.yaml` and `state/STUDY_STATUS.md`.
-2. Create the first target folder in `targets/` with `TARGET.yaml`.
-3. Register trusted sources in `sources/SOURCE_INDEX.md`.
-4. Build a conservative `state/SKILL_MAP.yaml`.
-5. Set `NEXT_ACTIONS.md` to the first one-question tutoring action.
-6. Draft the User and Outcome sections of `PROJECT.md` from the learner's own words and ask them to confirm. `scripts/projectstate_gate.py` stays red until the first real session is recorded in `evidence/`; that is honest, not a fault.
-7. Run `python3 scripts/check_studydd.py`, then set `state/STUDYDD_MODE.yaml` to `mode: learner_instance`, and run it again.
+```
+python3 scripts/init_learner.py --name "<learner>" --target-id <id> --title "<target title>" \
+  --skill-id <first-skill-id> [--type certification] [--study-skill <folder in study_skills/>] [--language <lang>]
+```
+
+Add `--dry-run` first to see what it would write. It sets the learner name and active target, creates `targets/<id>/TARGET.yaml`, one pending skill, the first `NEXT_ACTIONS.md` line, and flips `state/STUDYSTATE_MODE.yaml` to `mode: learner_instance`. It refuses a second run.
+
+Then, by hand:
+
+1. Register the learner's trusted sources in `sources/SOURCE_INDEX.md` (the script does not).
+2. Draft the User and Outcome sections of `PROJECT.md` from the learner's own words and ask them to confirm. `scripts/projectstate_gate.py` stays red until the first real session is recorded in `evidence/`; that is honest, not a fault.
+3. Refine `state/SKILL_MAP.yaml` and `NEXT_ACTIONS.md` only if the learner's answers call for it, then run `python3 scripts/check_studystate.py` again.
 
 ## During Study Sessions
 
@@ -53,7 +58,7 @@ If the learner skips a due review, say: "Recommended by StudyState: review first
 
 ## State Update Discipline
 
-Before writing study-state changes, propose them to the learner. Wait for confirmation unless the learner has explicitly authorized automatic updates. Always explain what changed and why.
+Before writing study-state changes, confirm single-writer ownership (`python3 scripts/writer_lock.py acquire --owner <agent>`, pass `STUDYSTATE_WRITER_TOKEN` to mutating scripts, and release on close; see `protocols/SINGLE_WRITER_POLICY.md`). Propose state changes to the learner and wait for confirmation unless the learner has explicitly authorized automatic updates. Always explain what changed and why.
 
 ## Correction Policy
 

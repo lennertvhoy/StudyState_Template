@@ -23,7 +23,7 @@ Used during ordinary tutoring turns: asking a question, grading an answer, sched
 
 Allowed:
 
-- load `.studydd/context_pack.md`
+- load `.studystate/context_pack.md`
 - load only the active question/rubric
 - load only relevant skill entries
 - load only relevant review items
@@ -37,7 +37,7 @@ Not allowed:
 - scanning the entire repo
 - reading full raw audit logs (`state/EVIDENCE_LOG.md`, `sessions/SESSION_LOG.md`, `reviews/REVIEW_OVERRIDES.md`)
 - rebuilding derived summaries
-- running full `scripts/check_studydd.py`
+- running full `scripts/check_studystate.py`
 
 ### 2. Session boundary path
 
@@ -50,7 +50,7 @@ Allowed:
 - update `state/CURRENT_CONTEXT.md`
 - update `state/EVIDENCE_INDEX.yaml` if evidence changed
 - update `sessions/SESSION_SUMMARIES.md` if sessions changed
-- run full `scripts/check_studydd.py`
+- run full `scripts/check_studystate.py`
 
 ### 3. Deep audit path
 
@@ -75,7 +75,7 @@ Allowed:
 
 ## State cache
 
-`.studydd/state_cache.json` tracks source-file fingerprints so compaction can skip unchanged files. It is generated and must not be committed. Treat it as a safe-to-delete cache.
+`.studystate/state_cache.json` tracks source-file fingerprints so compaction can skip unchanged files. It is generated and must not be committed. Treat it as a safe-to-delete cache.
 
 If the cache is missing or corrupt, scripts must fall back to full, correct behavior.
 
@@ -91,7 +91,7 @@ Record the override in `sessions/SESSION_LOG.md` or `reviews/REVIEW_OVERRIDES.md
 
 - After a fast-path update, run `scripts/validate_touched_state.py` on the touched IDs.
 - If targeted validation fails, escalate to the session-boundary or deep-audit path.
-- Run `scripts/check_studydd.py` at session close, CI, audit, and repair.
+- Run `scripts/check_studystate.py` at session close, CI, audit, and repair.
 
 ## Budget
 

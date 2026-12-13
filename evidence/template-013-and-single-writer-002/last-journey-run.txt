@@ -1,0 +1,44 @@
+# scripts/projectstate_verify.py
+# command: python3 scripts/test_instance_journey.py
+# finished: 2026-12-04T14:32:37Z
+# exit code 0 after 2.1s
+
+StudyState primary journey
+==========================
+
+== 1. Cast an instance from this checkout
+   ok   the instance passes check_studydd.py
+   ok   its ProjectState gate is honestly red (exit 1), with no size warning
+   ok   no template maintenance files were copied
+   ok   it recorded a lock of the template files it received
+
+== 2. Study loop: weak answer, review due, review done
+   ok   the planner recommends an activity
+   ok   before the due time the selector allows new material
+   ok   when the review is due the selector says review first, and names it
+   ok   it prints the command that records the result
+   ok   a correct recall expanded the FSRS interval to 6 days with stability/difficulty recorded
+   ok   the finished review is no longer due
+   ok   a lapse reset the interval to same-day and counted
+   ok   a same-day review is valid state for the validator
+   ok   the targeted validator accepts the touched records
+
+== 3. A volatile target needs a source check, and recording it closes the loop
+   ok   the target turned volatile: with no source state the planner asks for a source check
+   ok   and the validator refuses a volatile target with no fresh source
+   ok   once the check is recorded the planner moves on
+   ok   SOURCE_STATE.yaml kept its header comments
+   ok   the instance validates after compaction
+
+== 4. Release a change in the template and update the instance
+   ok   the dry run reports the plan and writes nothing
+   ok   the instance is untouched after the dry run
+   ok   the update applies
+   ok   template-owned files changed
+   ok   the contract block changed and the local rule survived
+   ok   the instance version advanced from 0.13.0 to 0.13.1 while keeping its origin
+   ok   learner state, targets, and the ProjectState files are byte-identical
+   ok   the updated instance still validates
+   ok   a second check finds nothing left to do
+
+JOURNEY PASSED: cast, study, review, source check, update.

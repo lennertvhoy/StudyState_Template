@@ -4,6 +4,8 @@
 
 **Repo-native study brain for coding agents.**
 
+[Open Engineering Workshop](https://lennertvhoy.github.io/) · [Field Guide: StudyState](https://lennertvhoy.github.io/Lenny_Guides/workflows/studystate/) · [FSRS-5 Readiness Visualizer](https://lennertvhoy.github.io/Lenny_Guides/interactive/fsrs-readiness-visualizer/)
+
 StudyState is not a human-facing app. It is a study brain that a coding agent (Codex, Claude
 Code, Kimi Code, Cursor, or similar) operates inside a Git repository. You say "Start a
 StudyState session"; the agent runs the learning loop and keeps your study library, tutor
@@ -24,8 +26,9 @@ they never record. StudyState makes learning state explicit, evidence-based, and
 - **Sources are tracked and kept fresh.** Volatile topics (cloud services, vendor exams, pricing)
   need fresh official sources before an authoritative question. A stale target routes to a source
   check, and the recorded check ends the routing.
-- **Due reviews are learning debt.** A weak answer becomes a spaced review; a finished review
-  doubles or resets its interval. A skipped review is an override, recorded, never ignored.
+- **Due reviews are learning debt.** A weak answer becomes a spaced review scheduled with FSRS-5;
+  a finished review updates its stability, difficulty, and next interval (or resets on a lapse). A
+  skipped review is an override, recorded, never ignored.
 - **The agent reads a context pack, not the repo.** Start-up reads the contract, the context pack, and
   one study skill; raw logs stay for audit. The fast path validates only the records a turn touched.
 - **The learner stays in control.** Every recommendation can be accepted, modified, or overridden,
@@ -87,7 +90,7 @@ question style, grading, and evidence. A target declares one with `study_skill:`
 
 ## Three modes
 
-`state/STUDYDD_MODE.yaml` says which one a repository is in.
+`state/STUDYSTATE_MODE.yaml` says which one a repository is in.
 
 | Mode | Meaning |
 | --- | --- |
@@ -128,7 +131,7 @@ python3 scripts/run_tests.py                        # every test, real clock
 python3 scripts/run_tests.py --clock-offset-days 400  # every test, 400 days in the future
 python3 scripts/template_release.py check           # contract block, file ownership, version, changelog agree
 python3 scripts/projectstate_gate.py                # the template's own recorded outcome
-python3 scripts/check_studydd.py                    # repository health
+python3 scripts/check_studystate.py                 # repository health
 ```
 
 CI runs the same commands on Linux, macOS, and Windows (`.github/workflows/validate.yml`). A green
@@ -158,10 +161,13 @@ indexes the rules for each situation; `docs/architecture.md` maps every director
 
 ## Compatibility
 
-StudyState is the public name; it was formerly StudyDD. Machine identifiers (`state/STUDYDD_*.yaml`,
-`.studydd/`, script file names, schema IDs) keep their legacy spellings until a versioned migration
-(`docs/naming-and-compatibility.md`). `docs/stateport-integration.md` lists the surfaces consumers such
-as StatePort depend on.
+StudyState is the public name; it was formerly StudyDD. Release 0.15.0 completes Phase 2
+identifier retirement and ships pure canonical `studystate` machine identifiers
+(`state/STUDYSTATE_*.yaml`, `.studystate/`, `scripts/*_studystate.py`,
+`studystate.compatibility-view/v1`), while keeping read-only legacy marker reading and
+`scripts/migrate_identifiers.py` for one-step migration of older instances
+(`docs/naming-and-compatibility.md`). `docs/stateport-integration.md` lists the
+surfaces consumers such as StatePort depend on.
 
 ## Future add-ons
 
@@ -170,12 +176,23 @@ Intentionally not part of the core:
 - `addon-telegram-study-bot`: a daily review prompt, answer capture, reminders, low-energy study mode.
 - `addon-containerized-studystate`: Docker, Podman, or devcontainer setup for portable local execution.
 
+## Field notes & interactive lab
+
+- **[FSRS-5 Readiness Visualizer](https://lennertvhoy.github.io/Lenny_Guides/interactive/fsrs-readiness-visualizer/)** — interactive browser lab modeling exact 19-parameter FSRS-5 memory decay, conservative mastery gates, and 400-day clock offsets.
+- **[StudyState Workflow Guide](https://lennertvhoy.github.io/Lenny_Guides/workflows/studystate/)** — deep dive on evidence-earned readiness, review-first scheduling, and context packs in *Lenny Guides*.
+- **[Open Engineering Workshop](https://lennertvhoy.github.io/)** — field manual, interactive labs, and companion repo-native tools.
+
 ## License
 
 MIT. See `LICENSE.md`.
 
 ## Status
 
-v0.12.0. The template is a ProjectState v6 repository with a short contract; the review and
-source-check loops are closed; instances are cast with a lock and updated mechanically; every test
-runs in CI and passes on a clock 400 days ahead. See `CHANGELOG.md`.
+v0.15.1. The template is a ProjectState v6 repository with a short contract; canonical
+`studystate` machine identifiers are the sole shipped layout (Phase 2 alias retirement
+complete, with read-only legacy marker reading and one-step migration in
+`scripts/migrate_identifiers.py`); spaced reviews run on the FSRS-5
+scheduler (`fsrs-rs` v2.0.0); freshly cast instances initialize in one command
+(`scripts/init_learner.py`); legacy pre-0.12.0 instances have an automated conversion helper
+(`scripts/convert_legacy_agents.py`); instances are cast with a lock and updated mechanically;
+and every test runs in CI and passes on a clock 400 days ahead. See `CHANGELOG.md`.

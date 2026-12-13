@@ -20,12 +20,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import studystate_paths as sp  # noqa: E402
+
 from next_activity_decision import (
     choose_activity_decision,
     count_due_reviews,
     find_weakest_skill,
     recent_activity_types,
 )
+from writer_lock import WriterLockError, writer_lock
 
 ROOT = Path(__file__).resolve().parent.parent
 ACTIVITY_STATE_PATH = ROOT / "state" / "ACTIVITY_STATE.yaml"
@@ -33,7 +40,7 @@ ACTIVITY_TEMPLATES_PATH = ROOT / "activities" / "ACTIVITY_TEMPLATES.yaml"
 STUDY_STATE_PATH = ROOT / "state" / "STUDY_STATE.yaml"
 SKILL_MAP_PATH = ROOT / "state" / "SKILL_MAP.yaml"
 REVIEW_STATE_PATH = ROOT / "reviews" / "REVIEW_STATE.yaml"
-MODE_PATH = ROOT / "state" / "STUDYDD_MODE.yaml"
+MODE_PATH = sp.resolve_mode_path(ROOT)
 SOURCE_STATE_PATH = ROOT / "sources" / "SOURCE_STATE.yaml"
 TARGETS_DIR = ROOT / "targets"
 
@@ -241,11 +248,19 @@ def main() -> int:
         demo=args.demo,
         now=parse_now(args.now),
     )
-    print(output, end="")
-
     if proposed is not None:
-        update_activity_state(proposed)
+        try:
+            with writer_lock(
+                ROOT,
+                owner="script:plan_learning_activity.py",
+                purpose="plan_learning_activity",
+            ):
+                update_activity_state(proposed)
+        except WriterLockError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return exc.exit_code
 
+    print(output, end="")
     return 0
 
 

@@ -15,7 +15,7 @@ A learner can say "Start a StudyState session" in a repository cast from this te
 - The generic learning loop: protocols, study skills, activity templates, scripts, validators, and the public demo.
 - The instance lifecycle: casting a learner instance, and updating it later with a mechanical update that refuses on local edits.
 - The ProjectState v6 coordination core, for work on the mold and as the starting point of each new instance.
-- The compatibility surfaces consumers rely on: the mode marker, the version file, documented script entry points, the `.studydd/` paths, and the lifecycle modes.
+- The compatibility surfaces consumers rely on: the mode marker, the version file, documented script entry points, the `.studystate/` paths, and the lifecycle modes.
 
 ## Non-goals
 

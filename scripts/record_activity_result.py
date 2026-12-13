@@ -35,6 +35,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import record_source_check
+from writer_lock import WriterLockError, writer_lock
 
 
 def load_yaml(path: Path) -> dict[str, Any]:
@@ -275,26 +276,35 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    activity = update_activity_state(args.activity_id, args.result, args.evidence_id)
-    if activity is None:
-        print(f"Error: activity ID '{args.activity_id}' not found in active_activity.")
-        return 1
+    try:
+        with writer_lock(
+            ROOT,
+            owner="script:record_activity_result.py",
+            purpose=f"record_activity_result:{args.activity_id}",
+        ):
+            activity = update_activity_state(args.activity_id, args.result, args.evidence_id)
+            if activity is None:
+                print(f"Error: activity ID '{args.activity_id}' not found in active_activity.")
+                return 1
 
-    mistake_tags = [t.strip() for t in args.mistake_tags.split(",") if t.strip()]
-    append_activity_log(activity, args.result, args.evidence_id, mistake_tags, args.notes)
-    append_evidence_log(activity, args.result, args.evidence_id, mistake_tags, args.notes)
-    update_skill_map(activity.get("skill_id"), args.result)
-    schedule_review_if_needed(activity.get("skill_id"), args.evidence_id, args.result)
+            mistake_tags = [t.strip() for t in args.mistake_tags.split(",") if t.strip()]
+            append_activity_log(activity, args.result, args.evidence_id, mistake_tags, args.notes)
+            append_evidence_log(activity, args.result, args.evidence_id, mistake_tags, args.notes)
+            update_skill_map(activity.get("skill_id"), args.result)
+            schedule_review_if_needed(activity.get("skill_id"), args.evidence_id, args.result)
 
-    # Automatic source-check handoff for completed recent_info_check activities.
-    if activity.get("type") == "recent_info_check" and args.source_id:
-        source_check_code = record_source_check_from_activity(activity, args)
-        if source_check_code != 0:
-            print(
-                f"Warning: source-check recording failed with exit code {source_check_code}; "
-                "activity result was still recorded."
-            )
-            return source_check_code
+            # Automatic source-check handoff for completed recent_info_check activities.
+            if activity.get("type") == "recent_info_check" and args.source_id:
+                source_check_code = record_source_check_from_activity(activity, args)
+                if source_check_code != 0:
+                    print(
+                        f"Warning: source-check recording failed with exit code {source_check_code}; "
+                        "activity result was still recorded."
+                    )
+                    return source_check_code
+    except WriterLockError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return exc.exit_code
 
     print(f"Recorded activity result for {args.activity_id}")
     print(f"  result: {args.result}")

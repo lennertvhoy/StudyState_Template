@@ -103,7 +103,7 @@ def write_source_state(tmp_root: Path, sources: list[dict[str, Any]]) -> None:
 
 def write_mode(tmp_root: Path, mode: str) -> None:
     write_yaml(
-        tmp_root / "state" / "STUDYDD_MODE.yaml",
+        tmp_root / "state" / "STUDYSTATE_MODE.yaml",
         {"mode": mode, "public_safe": mode == "template", "personalized": False},
     )
 

@@ -48,11 +48,13 @@ python3 scripts/schedule_review.py \
   --confidence high
 ```
 
-The script updates `last_reviewed_at`, `due_at`, `interval_days`, `lapses`, and
-`last_result` in `reviews/REVIEW_STATE.yaml`, and refreshes the item's block in
-`reviews/REVIEW_QUEUE.md`. `select_next_study_action.py` prints this command
-for the item it recommends. Pass `--max-interval-days N` when the target's
-deadline should cap the interval.
+The script updates `last_reviewed_at`, `due_at`, `interval_days`, `stability`,
+`difficulty`, `lapses`, and `last_result` in `reviews/REVIEW_STATE.yaml`, and
+refreshes the item's block in `reviews/REVIEW_QUEUE.md`.
+`select_next_study_action.py` prints this command for the item it recommends.
+Pass `--max-interval-days N` when the target's deadline should cap the interval,
+and `--desired-retention R` (default `0.90`, range `0.50`–`0.99`) when a tighter
+or looser recall target is needed.
 
 ## Review Item Format
 
@@ -73,28 +75,32 @@ deadline should cap the interval.
 
 ## Interval Guidance
 
-The scheduler is a simple, transparent interval map. It never uses more than
-the grade, the confidence, and the previous interval.
+The scheduler uses **FSRS-5** (Free Spaced Repetition Scheduler v5, `fsrs-rs`
+v2.0.0 19-parameter default weights with linear difficulty damping
+`(10 - D) / 9` and mean reversion toward `D0(Easy)`) behind
+`reviews/REVIEW_STATE.yaml`. Every scheduled item tracks `stability` (days
+until recall probability drops from 100% to 90%) and `difficulty` (`1.0` to
+`10.0`), alongside `interval_days`, `lapses`, and `last_reviewed_at`.
 
-First schedule (a new review item):
+StudyState `(grade, confidence)` maps to FSRS ratings:
 
-- wrong + low confidence: same day (0 days)
-- wrong + medium/high confidence: 1 day
-- partial: 1 day
-- correct + low confidence: 2 days
-- correct + medium confidence: 4 days
-- correct + high confidence: 7 days
+- `wrong` / `incorrect` + `low`: **Again** (lapse) — same day (`0` days)
+- `wrong` / `incorrect` + `medium` or `high`: **Again** (lapse) — `1` day
+- `partial` (any confidence): **Again** (lapse) — `1` day
+- `correct` + `low`: **Hard** — first schedule `1` day (`S0 ≈ 1.18d`, difficulty rises)
+- `correct` + `medium`: **Good** — first schedule `3` days (`S0 ≈ 3.17d`)
+- `correct` + `high`: **Easy** — first schedule `16` days (`S0 ≈ 15.69d`, capped by `--max-interval-days`)
 
 When a review is recorded:
 
-- correct + medium/high confidence: double the interval (at least 1 day), capped at 30 days or `--max-interval-days`
-- correct + low confidence: repeat the interval; shaky recall earns a repeat, not growth
-- partial or wrong: a lapse. Increment the lapse count and reset to the shortest window (0 or 1 day)
-- past lapses stay in `lapses`, but do not cap later successes
+- Elapsed time since `last_reviewed_at` (or original creation time on the first review) determines current retrievability `R(t, S)`.
+- Multi-day (`>= 1` day) correct recalls grow `stability` along the FSRS-5 recall curve: on-time and overdue recalls grow more than early reviews, **Hard** applies the hard penalty and raises difficulty, **Easy** applies the easy bonus and lowers difficulty.
+- Same-day (`< 1` day) reviews apply the FSRS-5 short-term stability update instead of inflating long-term stability.
+- The next interval is derived from `stability` and `--desired-retention` (default `0.90`, where `interval ≈ stability`), clamped to `[1, --max-interval-days]` (default cap `30` days).
+- `partial` or `wrong` / `incorrect` is a lapse: `lapses` increments, `stability` drops to FSRS-5 post-lapse stability (never increasing), `difficulty` rises, and `interval_days` resets to `0` (`wrong` + `low`) or `1` (`wrong` + `medium`/`high`, or `partial`).
+- Legacy items with `stability: null` or `difficulty: null` seed their FSRS state automatically from `interval_days` and `lapses` on their next review.
 
 `interval_days: 0` is valid: it means due again the same day.
-
-A future algorithm (FSRS, SM-2) can replace this map once the review data is stable, without changing the file surface.
 
 ## Review Mode Selection
 

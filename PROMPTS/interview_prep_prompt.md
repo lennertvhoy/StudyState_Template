@@ -6,11 +6,11 @@ Run a StudyState interview rehearsal session.
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Setup
 
-1. Follow `AGENTS.md` "Session start": read the context pack, not the repo. Load no other file until the task needs it (`protocols/README.md` indexes the protocols). Build it with `python3 scripts/build_context_pack.py --task start_session` and read `.studydd/context_pack.md`.
+1. Follow `AGENTS.md` "Session start": read the context pack, not the repo. Load no other file until the task needs it (`protocols/README.md` indexes the protocols). Build it with `python3 scripts/build_context_pack.py --task start_session` and read `.studystate/context_pack.md`.
 2. Identify the target role, company context, active focus, and weak areas.
 3. Prepare a mix of behavioral and technical questions appropriate to the role.
 4. Use `protocols/QUESTION_QUALITY.md` to design each question.
@@ -55,5 +55,5 @@ Run a StudyState interview rehearsal session.
 4. Update `state/STUDY_STATE.yaml` and `sessions/SESSION_LOG.md`.
 5. Add weak patterns to `reviews/REVIEW_QUEUE.md`.
 6. Propose the next rehearsal question in `NEXT_ACTIONS.md`.
-7. Run `python3 scripts/check_studydd.py`.
+7. Run `python3 scripts/check_studystate.py`.
 8. End with one clear next action for the learner.

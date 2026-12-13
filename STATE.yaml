@@ -4,21 +4,21 @@ profile: core
 project:
   outcome_ref: "PROJECT.md#outcome"
 current_slice:
-  id: template-hardening-001
-  objective: "Make the template a ProjectState v6 repository, close the open loops in its learning core (review completion, source-check completion), cut the start-up reading to the declared budget, make instances mechanically updatable, and make every test clock-independent."
-  status: ready_for_human
+  id: template-0151-managed-cleanups-005
+  objective: "Cut release 0.15.1 (Instance action: mechanical) bundling the queued managed cleanups: ADR-0006 keep (edited) and three-way REPLACE EDITED documentation in docs/UPGRADING.md, canonical STUDYSTATE_MODE.yaml fixtures in scripts/test_learner_adaptation.py and scripts/test_question_quality.py, and single-point untracked SKIP_DIRS filtering in scripts/template_ownership.py (removing duplicate helpers from update_instance.py and template_release.py)."
+  status: validated
   # Human-owned. Agents may report results but may not weaken these criteria.
   acceptance:
-    - "An instance cast from this checkout runs the full loop, including recording a review result and a source check, and passes the validator at every step."
-    - "An instance cast earlier is brought to the current template by update_instance.py: dry run first, refusal on local edits, learner state untouched."
-    - "The whole suite passes on the real clock and on a clock 400 days ahead, and the start-up reading stays within the declared budget."
-    - "No machine path appears anywhere in the tree, and the template's own gate passes."
+    - "An instance cast from this 0.15.1 checkout runs the full FSRS-5 study loop, source check, compaction, and mechanical template update (0.15.1 -> 0.15.2), passing check_studystate.py at every step."
+    - "scripts/template_ownership.py (template_files()) filters untracked SKIP_DIRS/SKIP_NAMES/SKIP_SUFFIXES paths in one place while keeping explicitly tracked paths fail-closed, with the temporary duplicate helpers removed from scripts/update_instance.py and scripts/template_release.py and covered by test_ownership.py and test_template_release.py."
+    - "docs/UPGRADING.md documents keep (edited) for unchanged-upstream local edits and three-way REPLACE EDITED semantics per ADR-0006, and scripts/test_learner_adaptation.py and scripts/test_question_quality.py use canonical state/STUDYSTATE_MODE.yaml fixtures."
+    - "The full test suite passes on the real clock and +400 days ahead, template_release.py check (0.15.1 version, synced AGENTS.md block, CHANGELOG.md entry), check_studystate.py, test_docs.py, test_cross_platform_paths.py, ruff, and projectstate_gate.py pass, and no machine path appears anywhere in the tree."
   primary_journey:
-    description: "Cast an instance from this checkout, run one study loop through a review result and a source check, change the template, and update the instance from it."
+    description: "Cast an instance from this 0.15.1 checkout, verify canonical layout and lock creation, run one study loop through an FSRS-5 review, source check, and .studystate/-only compaction, release a synthetic template bump (0.15.1 -> 0.15.2), and mechanically update the instance cleanly."
     command: "python3 scripts/test_instance_journey.py"
-    environment: "Linux x86_64 workstation, system Python 3.13.15 with PyYAML 6.0.3 and git 2.55.0; this checkout on branch studystate/v6-core-0.12.0 with all code committed and clean, cast into a throwaway directory."
+    environment: "Linux x86_64 workstation, system Python 3.14.8 with PyYAML 6.0.3 and git 2.56.0; clean template checkout (v0.15.1) cast into a throwaway directory."
     status: passed
-    evidence: "evidence/template-hardening-001/summary.md"
+    evidence: "evidence/template-0151-managed-cleanups-005/summary.md"
 validation:
   primary_journey: passed
   automated_tests: passed
@@ -29,4 +29,4 @@ delivery_boundary:
   simplification_review: null
 blockers: []
 risks: []
-next_action: "Owner: accept, reject, or waive this slice with projectstate_decide.py. Then decide the open pull requests (#5 fast-drill mode, #6 transactional hardening) and the unmerged lifecycle-manifest branches (see core/BACKLOG.md); #4 is superseded."
+next_action: "Ask the owner to accept slice template-0151-managed-cleanups-005 (python3 scripts/projectstate_decide.py) and push main to origin when ready; then mechanically update active canonical learner instances to 0.15.1 (scripts/update_instance.py) and decide open PRs (#5 fast-drill mode, #6 transactional hardening) and unmerged lifecycle-manifest branches (core/BACKLOG.md)."

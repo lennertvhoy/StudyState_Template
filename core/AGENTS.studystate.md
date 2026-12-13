@@ -8,7 +8,8 @@ rules in `## Local rules`.
 
 ## Mode check
 
-Before any state change, read `state/STUDYDD_MODE.yaml` and run `git remote -v`.
+Before any state change, read `state/STUDYSTATE_MODE.yaml` (pre-0.14.0 instances
+may still carry `state/STUDYDD_MODE.yaml`) and run `git remote -v`.
 
 - `mode: template`, or a remote named `StudyState_Template` (legacy alias
   `StudyDD_Template`): you are editing the mold. Edit only generic files. Never
@@ -27,13 +28,16 @@ Before any state change, read `state/STUDYDD_MODE.yaml` and run `git remote -v`.
 Read the context pack, not the repo (budget: 20 files, `state/PERFORMANCE_BUDGET.yaml`).
 
 ```bash
-python3 scripts/check_studydd.py
+python3 scripts/check_studystate.py
 python3 scripts/compact_state.py --check-stale
 python3 scripts/build_context_pack.py --task start_session
 ```
 
-Read `.studydd/context_pack.md` and the active target's `study_skills/<id>/SKILL.md`
-(default `generic`). That is the whole start-up reading. Open a protocol
+Read `.studystate/context_pack.md` and the active target's `study_skills/<id>/SKILL.md`
+(default `generic`). That is the whole start-up reading. In a learner instance, acquire
+the single-writer lock (`python3 scripts/writer_lock.py acquire --owner <agent>`) before
+writing state and pass `STUDYSTATE_WRITER_TOKEN` to mutating scripts; if locked by
+another active writer, stop writing (`protocols/SINGLE_WRITER_POLICY.md`). Open a protocol
 (`protocols/README.md` indexes them) only when its situation arises. Open raw logs
 (`state/EVIDENCE_LOG.md`, `sessions/SESSION_LOG.md`, `reviews/REVIEW_OVERRIDES.md`)
 only when the context pack or validator names them, or grading needs exact history.
@@ -60,9 +64,10 @@ only when the context pack or validator names them, or grading needs exact histo
    a new review with `scripts/schedule_review.py --skill-id`, a finished review with
    `scripts/schedule_review.py --review-id`, outside work with `scripts/record_activity_result.py`.
 8. **Validate:** `python3 scripts/validate_touched_state.py --skill-id <id> --evidence-id <id>`
-   after small updates; `compact_state.py` and `check_studydd.py` at session boundaries.
+   after small updates; `compact_state.py` and `check_studystate.py` at session boundaries.
 9. **Propose the update** and wait for the learner, unless automatic updates were authorized.
-10. **Close:** one next action in `NEXT_ACTIONS.md`, the handoff in `protocols/CLOSE_SESSION.md`.
+10. **Close:** one next action in `NEXT_ACTIONS.md`, release the writer lock
+    (`scripts/writer_lock.py release`), and leave the handoff in `protocols/CLOSE_SESSION.md`.
     Commit or push only when told to.
 
 ## Learning laws
@@ -99,7 +104,8 @@ contract wins. Detail: `protocols/READINESS_POLICY.md`.
 ## Forbidden behaviors
 
 - Breaking a learning law; updating state without the learner's confirmation unless
-  automatic updates were authorized; hiding files, logs, or mistakes.
+  automatic updates were authorized; writing to an instance held by another active
+  writer lock; hiding files, logs, or mistakes.
 - Putting a real learner, target, exam, or private data into the public template, or
   importing private state from another repository, or editing a learner instance from
   outside its own root.

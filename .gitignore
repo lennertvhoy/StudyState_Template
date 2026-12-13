@@ -1,9 +1,11 @@
-.studydd/
-.studydd/state_cache.json
+.studystate/
+.studystate/state_cache.json
 __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
 
-# Worktree isolation directories
+# Worktree and agent tool isolation directories
 .worktrees/
+.claude/
+.opencode/

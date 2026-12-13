@@ -6,7 +6,7 @@ Apply a StudyState state update based on new evidence or a completed session.
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Inputs
 
@@ -42,7 +42,7 @@ Provide or infer:
 5. Update `reviews/REVIEW_QUEUE.md` for weak, repaired, or shaky answers.
 6. Update `NEXT_ACTIONS.md` with the immediate next step.
 7. Update `state/STUDY_STATUS.md` with a short human-readable snapshot.
-8. Run `python3 scripts/check_studydd.py`.
+8. Run `python3 scripts/check_studystate.py`.
 
 ## Rules
 

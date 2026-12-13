@@ -14,6 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import studystate_paths as sp  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_PYTHON = (3, 10)
 REQUIRED_PACKAGES = ["yaml"]  # import name for PyYAML
@@ -54,13 +57,10 @@ def git_available() -> bool:
 
 
 def in_repo_root() -> bool:
-    marker_files = [
-        "README.md",
-        "AGENTS.md",
-        "scripts/check_studydd.py",
-        "state/STUDYDD_MODE.yaml",
-    ]
-    return all((ROOT / name).is_file() for name in marker_files)
+    has_root_docs = (ROOT / "README.md").is_file() and (ROOT / "AGENTS.md").is_file()
+    has_validator = (ROOT / sp.CANONICAL_CHECK_SCRIPT).is_file()
+    has_mode = bool(sp.present_mode_paths(ROOT))
+    return has_root_docs and has_validator and has_mode
 
 
 def git_remote_includes_template() -> bool:
@@ -80,7 +80,7 @@ def git_remote_includes_template() -> bool:
 
 
 def read_template_version() -> str:
-    version_path = ROOT / "state" / "STUDYDD_TEMPLATE_VERSION.yaml"
+    version_path = sp.resolve_version_path(ROOT)
     version = "unknown"
     try:
         import yaml
@@ -135,7 +135,7 @@ def main() -> int:
             print("  - Install dependencies:")
             print("      python -m pip install -r requirements.txt")
             print("  - Or run the setup helper with explicit consent:")
-            print("      python scripts/setup_studydd.py --check")
+            print("      python scripts/setup_studystate.py --check")
         return 1
 
     if not git_available():
@@ -156,7 +156,7 @@ def main() -> int:
         print("")
 
     print("Environment check passed. StudyState should run.")
-    print("Run validation: python scripts/check_studydd.py")
+    print("Run validation: python scripts/check_studystate.py")
     print("Run demo:       python scripts/run_demo_replay.py")
     return 0
 

@@ -16,6 +16,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import studystate_paths as sp  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -56,12 +59,12 @@ def create_instance(target: Path, remote: str) -> None:
 
 
 def switch_to_learner_instance(target: Path) -> None:
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
-    mode_data = load_yaml(mode_path)
-    mode_data["mode"] = "learner_instance"
-    mode_data["personalized"] = True
-    mode_data["public_safe"] = "false_or_review_required"
-    save_yaml(mode_path, mode_data)
+    for mode_path in sp.present_mode_paths(target):
+        mode_data = load_yaml(mode_path)
+        mode_data["mode"] = "learner_instance"
+        mode_data["personalized"] = True
+        mode_data["public_safe"] = "false_or_review_required"
+        save_yaml(mode_path, mode_data)
 
 
 def initialize_learner_profile(target: Path) -> None:
@@ -449,14 +452,14 @@ def compact_state(target: Path) -> None:
 
 def validate(target: Path, now: str) -> None:
     result = run(
-        [sys.executable, "scripts/check_studydd.py", "--now", now],
+        [sys.executable, sp.CANONICAL_CHECK_SCRIPT, "--now", now],
         target,
         check=False,
     )
     if result.returncode != 0:
         print(result.stdout)
         print(result.stderr)
-        raise subprocess.CalledProcessError(result.returncode, ["scripts/check_studydd.py"])
+        raise subprocess.CalledProcessError(result.returncode, [sp.CANONICAL_CHECK_SCRIPT])
 
 
 def print_transcript(review_id: str, before_due: str, when_due: str) -> None:
@@ -490,7 +493,7 @@ def print_transcript(review_id: str, before_due: str, when_due: str) -> None:
     print("The repo now contains evidence, a spaced-repetition review, an override log,")
     print("a compact context pack, and a clear next action. Raw logs remain available")
     print("for audit, but the agent loads only the relevant context by default.")
-    print("Run `python3 scripts/check_studydd.py` in the instance to verify repo health.")
+    print("Run `python3 scripts/check_studystate.py` in the instance to verify repo health.")
 
 
 def copy_fixture(source: Path, destination: Path) -> None:
@@ -526,7 +529,7 @@ def main() -> int:
         print("Error: PyYAML is required.")
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="studydd-demo-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studystate-demo-") as tmp:
         target = Path(tmp) / "StudyState_Demo"
         remote = "https://github.com/example/StudyState_Demo.git"
 

@@ -6,7 +6,7 @@ initialized_on: 2026-10-07
 last_updated: 2026-10-07
 ---
 
-<!-- projectstate:managed:start release=6.3.0 -->
+<!-- projectstate:managed:start release=6.5.0 -->
 # ProjectState contract
 
 ProjectState helps deliver the outcome in `PROJECT.md`; it is not the outcome.
@@ -16,10 +16,14 @@ local sections below it and propose contract changes to the template.
 ## Read order
 
 1. This file: the managed contract, then the local sections.
-2. `PROJECT.md`: the owner's outcome, scope, non-goals, and constraints.
-3. `STATE.yaml`: the one current slice and the exact next action.
-4. `evidence/<slice-id>/summary.md` for the current slice, when you need proof.
-5. The nearest nested `AGENTS.md` before working in a subtree.
+2. A ProjectState briefing, when the host put one in your context: it is
+   generated at session start from `PROJECT.md`, `STATE.yaml`, the slice
+   evidence and the owner's own words. Trust it for orientation and open those
+   files only for detail you need or before you change them. Without a
+   briefing, read `PROJECT.md` (outcome, scope, non-goals, constraints) and
+   `STATE.yaml` (the one current slice and the exact next action).
+3. `evidence/<slice-id>/summary.md` for the current slice, when you need proof.
+4. The nearest nested `AGENTS.md` before working in a subtree.
 
 Backlogs, history, and session memories are optional, never current truth.
 
@@ -39,9 +43,16 @@ Backlogs, history, and session memories are optional, never current truth.
    environment where it must work.
 3. Run that journey early, before broad secondary checks.
 4. Make the smallest change that can make it pass.
-5. Record command, environment, result, artifacts, and limitations in the slice
-   summary. Keep `STATE.yaml` a current view; history belongs in Git.
-6. Run `python3 scripts/projectstate_gate.py` before claiming validation.
+5. Record the journey with `python3 scripts/projectstate_verify.py --run`: it
+   runs the recorded command, writes the result into `STATE.yaml` and the
+   slice summary, marks the slice `validated` when the journey passes and
+   nothing blocks it, and prints the gate's verdict. Never type a journey
+   status, result or exit code by hand. Only when the journey cannot be a
+   command (it needs a person's eyes, or a system this machine cannot reach)
+   record it and the slice status by hand, and say why under `## Limitations`.
+6. Set by hand what the tool cannot observe: `next_action`, artifacts and
+   limitations. Keep `STATE.yaml` a current view; history belongs in Git.
+7. Run `python3 scripts/projectstate_gate.py` once, before claiming validation.
 
 When acceptance covers installation or distribution, run the shipped artifact in
 a clean intended environment. On resume, compare the recorded state with the
@@ -51,8 +62,19 @@ worktree and rerun any journey that later changes invalidated.
 
 When a slice is validated, ask the owner to accept, reject, or waive it. Record
 the answer in the slice summary under `## Owner decision` as `- Decision:`,
-`- Date:`, and `- Owner words:` (quoted). Do not replace a slice awaiting the
-owner without that record, and never infer acceptance from passing checks.
+`- Date:`, and `- Owner words:` (quoted). Never infer acceptance from passing
+checks or from silence.
+
+Until the owner answers:
+
+- A slice whose journey a run recorded as passed may be followed by the next
+  slice. Its decision stays open, and the fleet doctor keeps listing it.
+- A slice whose journey was recorded by hand waits: do not replace it without
+  the owner's decision.
+
+When the owner hands the choice to an agent, quote the owner's delegating words
+and add `- Decided by: delegate`. A delegate accepts only what a run recorded
+as passed; anything else it waives or rejects, or leaves to the owner.
 
 ## Outcome precedence
 
@@ -85,11 +107,12 @@ critical or high reachable risks block, build-only or unreachable ones do not.
   authority.
 - Optional workflows in the template's `prompts/` stay off until the owner
   selects one; then copy its rules into the local sections.
-- Change this block and the gate only via the template's
-  `scripts/projectstate_update.py`; the fleet doctor checks both.
+- Change this block, the gate and `scripts/projectstate_verify.py` only via
+  the template's `scripts/projectstate_update.py`; the fleet doctor checks
+  all three.
 <!-- projectstate:managed:end -->
 
-<!-- studystate:managed:start release=0.12.0 -->
+<!-- studystate:managed:start release=0.15.1 -->
 # StudyState contract
 
 StudyState is a repo-native study brain operated by coding agents. The human says
@@ -100,7 +123,8 @@ rules in `## Local rules`.
 
 ## Mode check
 
-Before any state change, read `state/STUDYDD_MODE.yaml` and run `git remote -v`.
+Before any state change, read `state/STUDYSTATE_MODE.yaml` (pre-0.14.0 instances
+may still carry `state/STUDYDD_MODE.yaml`) and run `git remote -v`.
 
 - `mode: template`, or a remote named `StudyState_Template` (legacy alias
   `StudyDD_Template`): you are editing the mold. Edit only generic files. Never
@@ -119,13 +143,16 @@ Before any state change, read `state/STUDYDD_MODE.yaml` and run `git remote -v`.
 Read the context pack, not the repo (budget: 20 files, `state/PERFORMANCE_BUDGET.yaml`).
 
 ```bash
-python3 scripts/check_studydd.py
+python3 scripts/check_studystate.py
 python3 scripts/compact_state.py --check-stale
 python3 scripts/build_context_pack.py --task start_session
 ```
 
-Read `.studydd/context_pack.md` and the active target's `study_skills/<id>/SKILL.md`
-(default `generic`). That is the whole start-up reading. Open a protocol
+Read `.studystate/context_pack.md` and the active target's `study_skills/<id>/SKILL.md`
+(default `generic`). That is the whole start-up reading. In a learner instance, acquire
+the single-writer lock (`python3 scripts/writer_lock.py acquire --owner <agent>`) before
+writing state and pass `STUDYSTATE_WRITER_TOKEN` to mutating scripts; if locked by
+another active writer, stop writing (`protocols/SINGLE_WRITER_POLICY.md`). Open a protocol
 (`protocols/README.md` indexes them) only when its situation arises. Open raw logs
 (`state/EVIDENCE_LOG.md`, `sessions/SESSION_LOG.md`, `reviews/REVIEW_OVERRIDES.md`)
 only when the context pack or validator names them, or grading needs exact history.
@@ -152,9 +179,10 @@ only when the context pack or validator names them, or grading needs exact histo
    a new review with `scripts/schedule_review.py --skill-id`, a finished review with
    `scripts/schedule_review.py --review-id`, outside work with `scripts/record_activity_result.py`.
 8. **Validate:** `python3 scripts/validate_touched_state.py --skill-id <id> --evidence-id <id>`
-   after small updates; `compact_state.py` and `check_studydd.py` at session boundaries.
+   after small updates; `compact_state.py` and `check_studystate.py` at session boundaries.
 9. **Propose the update** and wait for the learner, unless automatic updates were authorized.
-10. **Close:** one next action in `NEXT_ACTIONS.md`, the handoff in `protocols/CLOSE_SESSION.md`.
+10. **Close:** one next action in `NEXT_ACTIONS.md`, release the writer lock
+    (`scripts/writer_lock.py release`), and leave the handoff in `protocols/CLOSE_SESSION.md`.
     Commit or push only when told to.
 
 ## Learning laws
@@ -191,7 +219,8 @@ contract wins. Detail: `protocols/READINESS_POLICY.md`.
 ## Forbidden behaviors
 
 - Breaking a learning law; updating state without the learner's confirmation unless
-  automatic updates were authorized; hiding files, logs, or mistakes.
+  automatic updates were authorized; writing to an instance held by another active
+  writer lock; hiding files, logs, or mistakes.
 - Putting a real learner, target, exam, or private data into the public template, or
   importing private state from another repository, or editing a learner instance from
   outside its own root.
@@ -213,7 +242,7 @@ changing it. The rules that matter most:
 
 - Keep it public and generic: no learner data, machine paths, or private repository names.
 - Contract surfaces stay stable (mode marker, version file, documented entry points,
-  `.studydd/` paths, lifecycle modes, schema identifiers); changing one is a versioned migration.
+  `.studystate/` paths, lifecycle modes, schema identifiers); changing one is a versioned migration.
 - Edit the StudyState block in `core/AGENTS.studystate.md`, then run
   `python3 scripts/template_release.py sync`. Changing it is a release: bump the
   version and add a `CHANGELOG.md` entry that states the instance action.

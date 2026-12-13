@@ -8,6 +8,7 @@ one skill and one evidence entry, the minimum the validators need.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import studystate_paths as sp  # noqa: E402
 import template_ownership as own  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -80,6 +82,34 @@ def commit_all(path: Path, message: str = "kit commit") -> None:
     git(path, "commit", "-q", "--allow-empty", "-m", message)
 
 
+def bump_patch_version(version: str, step: int = 1) -> str:
+    """Return a synthetic next patch version (e.g. ``0.13.0`` -> ``0.13.1``)."""
+    parts = version.split(".")
+    if len(parts) < 3 or not all(p.isdigit() for p in parts[:3]):
+        raise ValueError(f"cannot bump non-semver version: {version!r}")
+    major, minor, patch = int(parts[0]), int(parts[1]), int(parts[2])
+    return f"{major}.{minor}.{patch + step}"
+
+
+def set_template_version(template: Path, new_version: str) -> None:
+    """Rewrite ``template_version`` in every present version file while keeping comments."""
+    paths = sp.present_version_paths(template)
+    if not paths:
+        raise AssertionError(f"no template version file found under {template}")
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        updated, count = re.subn(
+            r'^(template_version:\s*)(["\']?)[^"\'\s#]+(["\']?)',
+            rf"\g<1>\g<2>{new_version}\g<3>",
+            text,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if count != 1:
+            raise AssertionError(f"could not update template_version in {path}")
+        path.write_text(updated, encoding="utf-8", newline="\n")
+
+
 def copy_template(parent: Path, name: str = "StudyState_Template") -> Path:
     """A throwaway copy of the template that a test may change freely.
 
@@ -114,9 +144,10 @@ def make_learner_instance(parent: Path, name: str = "Study_Kit", template: Path 
         cwd=template,
     )
 
-    mode = load_yaml(target / "state" / "STUDYDD_MODE.yaml")
-    mode.update({"mode": "learner_instance", "personalized": True, "public_safe": "false_or_review_required"})
-    save_yaml(target / "state" / "STUDYDD_MODE.yaml", mode)
+    for mode_path in sp.present_mode_paths(target):
+        mode = load_yaml(mode_path)
+        mode.update({"mode": "learner_instance", "personalized": True, "public_safe": "false_or_review_required"})
+        save_yaml(mode_path, mode)
 
     state = load_yaml(target / "state" / "STUDY_STATE.yaml")
     state["learner"]["name"] = "Kit Learner"

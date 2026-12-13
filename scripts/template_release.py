@@ -46,8 +46,11 @@ def findings(root: Path) -> list[str]:
     try:
         ownership = own.load_ownership(root)
         version = own.template_version(root)
+        mode = own.read_mode(root)
     except own.OwnershipError as exc:
         return [str(exc)]
+    if mode != "template":
+        problems.append(f"template mode marker says {mode!r} (expected 'template')")
 
     for rel in own.unclassified(root, ownership):
         problems.append(f"{rel} is not classified in {own.OWNERSHIP_PATH}")

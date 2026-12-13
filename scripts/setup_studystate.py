@@ -6,9 +6,9 @@ installs the dependencies from requirements.txt into the active Python
 environment. It never uses sudo or system package managers.
 
 Usage:
-    python scripts/setup_studydd.py --check
-    python scripts/setup_studydd.py --install
-    python scripts/setup_studydd.py --install --yes   # non-interactive confirmation
+    python scripts/setup_studystate.py --check
+    python scripts/setup_studystate.py --install
+    python scripts/setup_studystate.py --install --yes   # non-interactive confirmation
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def run_check() -> int:
 
     print("")
     print("Next step:")
-    print("  python scripts/setup_studydd.py --install")
+    print("  python scripts/setup_studystate.py --install")
     return 0
 
 
@@ -144,7 +144,7 @@ def run_install(auto_confirm: bool) -> int:
 
     print("")
     print("Install complete.")
-    print("Run validation: python scripts/check_studydd.py")
+    print("Run validation: python scripts/check_studystate.py")
     return 0
 
 

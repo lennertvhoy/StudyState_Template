@@ -61,7 +61,7 @@ def test_manifest_has_boundary_for_every_file() -> None:
 
 
 def test_template_mode_instance_files_are_generic() -> None:
-    result = run([sys.executable, "scripts/check_studydd.py"], cwd=ROOT, check=False)
+    result = run([sys.executable, "scripts/check_studystate.py"], cwd=ROOT, check=False)
     assert result.returncode == 0, (
         f"Validator failed in template mode:\n{result.stdout}\n{result.stderr}"
     )
@@ -79,12 +79,14 @@ def test_instance_mode_can_populate_instance_files() -> None:
         )
 
         # Switch to learner_instance mode.
-        mode_path = target / "state" / "STUDYDD_MODE.yaml"
-        mode_data = load_yaml(mode_path)
-        mode_data["mode"] = "learner_instance"
-        mode_data["personalized"] = True
-        mode_data["public_safe"] = "false_or_review_required"
-        save_yaml(mode_path, mode_data)
+        for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+            mode_path = target / rel
+            if mode_path.is_file():
+                mode_data = load_yaml(mode_path)
+                mode_data["mode"] = "learner_instance"
+                mode_data["personalized"] = True
+                mode_data["public_safe"] = "false_or_review_required"
+                save_yaml(mode_path, mode_data)
 
         # Populate instance-boundary state files.
         study_state = load_yaml(target / "state" / "STUDY_STATE.yaml")
@@ -152,7 +154,7 @@ def test_instance_mode_can_populate_instance_files() -> None:
         save_yaml(target / "state" / "ACTIVITY_STATE.yaml", activity_state)
 
         # The instance should now validate cleanly.
-        result = run([sys.executable, "scripts/check_studydd.py"], cwd=target, check=False)
+        result = run([sys.executable, "scripts/check_studystate.py"], cwd=target, check=False)
         assert result.returncode == 0, (
             f"Validator failed after populating instance files:\n{result.stdout}\n{result.stderr}"
         )

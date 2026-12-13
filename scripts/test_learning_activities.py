@@ -75,11 +75,13 @@ def create_temp_instance(tmp: str, name: str, target_id: str, target_yaml: str) 
     remote = f"https://github.com/example/StudyState_{name}.git"
     run([sys.executable, "scripts/create_instance.py", "--target", str(target), "--remote", remote])
 
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
-    mode_data = load_yaml(mode_path)
-    mode_data["mode"] = "learner_instance"
-    mode_data["personalized"] = True
-    save_yaml(mode_path, mode_data)
+    for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+        mode_path = target / rel
+        if mode_path.is_file():
+            mode_data = load_yaml(mode_path)
+            mode_data["mode"] = "learner_instance"
+            mode_data["personalized"] = True
+            save_yaml(mode_path, mode_data)
 
     study_state = load_yaml(target / "state" / "STUDY_STATE.yaml")
     study_state["learner"]["name"] = f"{name} Test Learner"
@@ -302,7 +304,7 @@ def test_presentation_analyzer() -> None:
 
 def test_context_pack_includes_active_activity() -> None:
     run([sys.executable, "scripts/build_context_pack.py", "--task", "start_session"])
-    pack_path = ROOT / ".studydd" / "context_pack.md"
+    pack_path = ROOT / ".studystate" / "context_pack.md"
     assert pack_path.is_file(), "Context pack was not built"
     text = pack_path.read_text(encoding="utf-8")
     assert "## Active activity" in text or "active_activity" in text, "Context pack should surface active activity"
@@ -324,12 +326,14 @@ def test_record_activity_result_on_temp_instance() -> None:
         run([sys.executable, "scripts/create_instance.py", "--target", str(target), "--remote", remote])
 
         # Switch to learner instance.
-        mode_path = target / "state" / "STUDYDD_MODE.yaml"
-        mode_data = load_yaml(mode_path)
-        mode_data["mode"] = "learner_instance"
-        mode_data["personalized"] = True
-        mode_data["public_safe"] = "false_or_review_required"
-        save_yaml(mode_path, mode_data)
+        for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+            mode_path = target / rel
+            if mode_path.is_file():
+                mode_data = load_yaml(mode_path)
+                mode_data["mode"] = "learner_instance"
+                mode_data["personalized"] = True
+                mode_data["public_safe"] = "false_or_review_required"
+                save_yaml(mode_path, mode_data)
 
         # Set a learner and active target.
         study_state = load_yaml(target / "state" / "STUDY_STATE.yaml")
@@ -411,7 +415,7 @@ def test_record_activity_result_on_temp_instance() -> None:
         assert review_state.get("review_items"), "A review should be scheduled for a partial result"
 
         # Validate the temp instance.
-        run([sys.executable, "scripts/check_studydd.py"], cwd=target)
+        run([sys.executable, "scripts/check_studystate.py"], cwd=target)
 
 
 def test_record_recent_info_check_updates_source_state() -> None:
@@ -494,11 +498,11 @@ def test_record_recent_info_check_updates_source_state() -> None:
         assert "Source freshness: fresh" in result.stdout
         assert "source_freshness_satisfied" in result.stdout
 
-        run([sys.executable, "scripts/check_studydd.py"], cwd=target)
+        run([sys.executable, "scripts/check_studystate.py"], cwd=target)
 
 
 def test_full_validator_passes() -> None:
-    run([sys.executable, "scripts/check_studydd.py"])
+    run([sys.executable, "scripts/check_studystate.py"])
 
 
 def main() -> int:

@@ -27,7 +27,7 @@ Use this prompt at the end of any StudyState session.
 
 ## Validation
 
-1. Run `python3 scripts/check_studydd.py`.
+1. Run `python3 scripts/check_studystate.py`.
 2. Run `python3 scripts/agent_consistency_check.py`.
 3. Run `python3 scripts/agent_evidence_check.py`.
 

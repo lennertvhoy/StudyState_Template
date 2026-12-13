@@ -24,7 +24,7 @@ Do not confuse thoroughness with loading everything.
 
 Used during ordinary tutoring turns: asking, grading, scheduling one review.
 
-- Load `.studydd/context_pack.md` for the current task.
+- Load `.studystate/context_pack.md` for the current task.
 - Load only the active question/rubric.
 - Load only relevant skill entries.
 - Load only relevant review items.
@@ -37,7 +37,7 @@ Used at session start and close.
 
 - Refresh compact state if stale.
 - Rebuild the context pack.
-- Run full `scripts/check_studydd.py`.
+- Run full `scripts/check_studystate.py`.
 
 ### Deep audit path
 
@@ -54,13 +54,13 @@ Used only for CI, explicit audit, validation failure, state repair, learner chal
 At session start, the agent must:
 
 1. Verify repo path, remote, and mode.
-2. Run `python3 scripts/check_studydd.py`.
+2. Run `python3 scripts/check_studystate.py`.
 3. Run or perform the equivalent of:
    ```bash
    python3 scripts/compact_state.py --check-stale
    python3 scripts/build_context_pack.py --task start_session
    ```
-4. Read `.studydd/context_pack.md`.
+4. Read `.studystate/context_pack.md`.
 5. Load the active target's `study_skills/<id>/SKILL.md` or fall back to `study_skills/generic/SKILL.md`.
 6. Open raw logs only if the context pack or validator says it is necessary.
 
@@ -69,8 +69,8 @@ At session start, the agent must:
 - `state/STUDY_STATE.yaml`
 - `state/SKILL_MAP.yaml`
 - `reviews/REVIEW_STATE.yaml`
-- `state/STUDYDD_MODE.yaml`
-- `state/STUDYDD_TEMPLATE_VERSION.yaml`
+- `state/STUDYSTATE_MODE.yaml`
+- `state/STUDYSTATE_TEMPLATE_VERSION.yaml`
 - `state/STATE_MANIFEST.yaml`
 - `state/PERFORMANCE_BUDGET.yaml`
 - `state/CURRENT_CONTEXT.md`
@@ -104,7 +104,7 @@ Open raw audit logs only when:
 If compact state conflicts with append-only logs:
 
 1. Stop and do not guess.
-2. Run `python3 scripts/check_studydd.py`.
+2. Run `python3 scripts/check_studystate.py`.
 3. If validation cannot resolve the conflict, run `--task audit` and compare evidence.
 4. Repair the compact state or the log as appropriate.
 5. Record any human override in `state/EVIDENCE_LOG.md` and `sessions/SESSION_LOG.md`.
@@ -145,7 +145,7 @@ If compact state conflicts with append-only logs:
 - Append evidence and session entries first.
 - Run `python3 scripts/compact_state.py` to update summaries.
 - Build a final context pack if needed.
-- Run `python3 scripts/check_studydd.py`.
+- Run `python3 scripts/check_studystate.py`.
 - This is a session-boundary operation.
 
 ### upgrade_instance
@@ -172,12 +172,12 @@ The learner may ask the agent to load a file not in the default pack. The agent 
 
 ## Validation
 
-`scripts/check_studydd.py` validates that:
+`scripts/check_studystate.py` validates that:
 
 - `state/STATE_MANIFEST.yaml` and `state/PERFORMANCE_BUDGET.yaml` exist and are well-formed.
 - canonical/protected files exist.
 - generated files exist or can be regenerated.
-- `.studydd/context_pack.md` and `.studydd/state_cache.json` are ignored by Git.
+- `.studystate/context_pack.md` and `.studystate/state_cache.json` are ignored by Git.
 - evidence IDs in `state/EVIDENCE_INDEX.yaml` match evidence IDs in `state/EVIDENCE_LOG.md` where parseable.
 - session summaries are not empty when the session log has real sessions.
 - `state/CURRENT_CONTEXT.md` contains active target, due review, and weak skill sections.

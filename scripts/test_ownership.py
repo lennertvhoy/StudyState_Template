@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import template_ownership as own  # noqa: E402
+import testkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -54,6 +55,13 @@ def test_the_real_template_is_fully_classified() -> None:
     assert own.unclassified(ROOT, o) == [], "every shipped file needs an owner class in core/ownership.json"
     for rel in own.template_files(ROOT):
         o.classify(rel)  # raises on an ambiguous match
+    assert o.classify("scripts/projectstate_gate.py") == "seeded"
+    assert o.classify("scripts/projectstate_verify.py") == "seeded", (
+        "ProjectState tools are updated via projectstate_update.py, not update_instance.py"
+    )
+    assert "scripts/projectstate_verify.py" in o.formerly_managed, (
+        "reclassified files must stay listed in formerly_managed so older locks release them"
+    )
 
 
 def test_no_dead_patterns() -> None:
@@ -78,15 +86,68 @@ def test_ownership_file_is_validated() -> None:
         assert raises(own.OwnershipError, own.load_ownership, root), "all four classes are required"
         path.write_text(json.dumps({"classes": {c: [""] for c in own.CLASSES}}), encoding="utf-8")
         assert raises(own.OwnershipError, own.load_ownership, root), "empty patterns are rejected"
+        valid_classes = {c: ["a"] for c in own.CLASSES}
+        path.write_text(json.dumps({"classes": valid_classes, "formerly_managed": "not-a-list"}), encoding="utf-8")
+        assert raises(own.OwnershipError, own.load_ownership, root), "formerly_managed must be a list"
+        path.write_text(json.dumps({"classes": valid_classes, "formerly_managed": ["../escape.py"]}), encoding="utf-8")
+        assert raises(own.OwnershipError, own.load_ownership, root), "malformed formerly_managed paths are rejected"
+        still_managed = {"managed": ["scripts/**"], "seeded": ["state/**"], "composite": ["AGENTS.md"], "template_only": ["core/**"]}
+        path.write_text(json.dumps({"classes": still_managed, "formerly_managed": ["scripts/foo.py"]}), encoding="utf-8")
+        assert raises(own.OwnershipError, own.load_ownership, root), "a path still classified as managed cannot be formerly_managed"
 
 
 def test_template_files_walk_skips_caches_without_git() -> None:
     with tempfile.TemporaryDirectory(prefix="studystate-own-") as tmp:
         root = Path(tmp)
-        for rel in ("a.txt", "scripts/x.py", ".venv/lib/y.py", "scripts/__pycache__/x.pyc", ".studydd/context_pack.md", "n/.DS_Store"):
+        for rel in (
+            "a.txt",
+            "scripts/x.py",
+            ".venv/lib/y.py",
+            "scripts/__pycache__/x.pyc",
+            ".studystate/context_pack.md",
+            ".studydd/context_pack.md",
+            ".claude/worktrees/w1/file.py",
+            ".opencode/state.json",
+            "n/.DS_Store",
+        ):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text("x", encoding="utf-8")
         assert own._walk(root) == ["a.txt", "scripts/x.py"]
+
+
+def test_template_files_git_skips_untracked_caches_but_keeps_tracked() -> None:
+    with testkit.tempdir("studystate-own-") as tmp:
+        root = Path(tmp)
+        testkit.git(root, "init", "-q", "-b", "main")
+        for rel in ("a.txt", "scripts/x.py"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("x\n", encoding="utf-8", newline="\n")
+        testkit.commit_all(root, "initial")
+
+        # Untracked files inside SKIP_DIRS / SKIP_NAMES / SKIP_SUFFIXES are skipped like _walk(),
+        # while an ordinary untracked file still appears so unclassified checks fail closed.
+        for rel in (
+            ".studydd/context_pack.md",
+            ".studydd/state_cache.json",
+            ".claude/worktrees/w1/file.py",
+            "scripts/compiled.pyc",
+            "n/.DS_Store",
+            "unclassified.txt",
+        ):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("x\n", encoding="utf-8", newline="\n")
+        assert own.template_files(root) == ["a.txt", "scripts/x.py", "unclassified.txt"]
+
+        # Explicitly tracked files under SKIP_DIRS are NOT hidden, so ownership checks fail closed.
+        tracked_legacy = root / ".studydd" / "tracked.txt"
+        tracked_legacy.write_text("tracked\n", encoding="utf-8", newline="\n")
+        testkit.git(root, "add", "-f", ".studydd/tracked.txt")
+        assert own.template_files(root) == [
+            ".studydd/tracked.txt",
+            "a.txt",
+            "scripts/x.py",
+            "unclassified.txt",
+        ]
 
 
 def test_digest_ignores_line_endings_but_not_content() -> None:

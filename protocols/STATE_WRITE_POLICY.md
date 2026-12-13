@@ -8,11 +8,12 @@ Every tutoring turn should produce exactly one canonical update and exactly one 
 
 ## Before updating state
 
-1. Identify the touched files for this operation.
-2. Prefer:
+1. Confirm single-writer ownership (`protocols/SINGLE_WRITER_POLICY.md`): hold an active session writer lease (`STUDYSTATE_WRITER_TOKEN=<token> python3 scripts/writer_lock.py status --require-held`) or verify the instance is unlocked before mutating state.
+2. Identify the touched files for this operation.
+3. Prefer:
    - one canonical state update (e.g., `state/SKILL_MAP.yaml`)
    - one audit append (e.g., `state/EVIDENCE_LOG.md`)
-3. Avoid:
+4. Avoid:
    - rewriting `state/EVIDENCE_LOG.md` or `sessions/SESSION_LOG.md` from scratch
    - updating unrelated skills
    - updating all target maps
@@ -29,7 +30,7 @@ Every tutoring turn should produce exactly one canonical update and exactly one 
 2. If targeted validation passes, continue.
 3. If targeted validation fails, stop and escalate to a session-boundary or deep-audit pass:
    ```bash
-   python3 scripts/check_studydd.py
+   python3 scripts/check_studystate.py
    ```
 
 ## Session boundaries
@@ -43,7 +44,7 @@ At session close:
 
 - append any remaining evidence/session entries
 - run `scripts/compact_state.py` to refresh derived summaries
-- run `scripts/check_studydd.py`
+- run `scripts/check_studystate.py`
 
 ## Handoff
 

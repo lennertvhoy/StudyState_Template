@@ -16,9 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Scripts that should run with `python scripts/<name>.py --help`.
 VALIDATION_SCRIPTS = [
-    "scripts/check_studydd.py",
+    "scripts/check_studystate.py",
     "scripts/check_environment.py",
-    "scripts/setup_studydd.py",
+    "scripts/init_learner.py",
+    "scripts/migrate_identifiers.py",
+    "scripts/setup_studystate.py",
+    "scripts/writer_lock.py",
     "scripts/test_cross_platform_paths.py",
 ]
 
@@ -53,7 +56,7 @@ def test_setup_docs_have_no_hardcoded_paths() -> None:
 
 def _repo_text_files() -> list[Path]:
     """Every text file the template ships, found without requiring git."""
-    skip_dirs = {".git", ".venv", ".studydd", "__pycache__", ".pytest_cache", ".worktrees", "node_modules"}
+    skip_dirs = {".git", ".venv", ".studystate", ".studydd", "__pycache__", ".pytest_cache", ".worktrees", "node_modules"}
     files: list[Path] = []
     for path in sorted(ROOT.rglob("*")):
         if not path.is_file() or any(part in skip_dirs for part in path.relative_to(ROOT).parts):
@@ -85,10 +88,10 @@ def test_repo_has_no_hardcoded_machine_paths() -> None:
 
 
 def test_setup_helper_has_no_hardcoded_paths() -> None:
-    setup_script = ROOT / "scripts" / "setup_studydd.py"
+    setup_script = ROOT / "scripts" / "setup_studystate.py"
     text = setup_script.read_text(encoding="utf-8")
     for pattern in FORBIDDEN_PATH_PATTERNS:
-        assert pattern not in text, f"scripts/setup_studydd.py contains hardcoded path: {pattern!r}"
+        assert pattern not in text, f"scripts/setup_studystate.py contains hardcoded path: {pattern!r}"
 
 
 def test_environment_checker_has_no_hardcoded_paths() -> None:
@@ -121,11 +124,12 @@ def test_repo_scripts_use_pathlib() -> None:
         )
 
 
-def test_studydd_generated_state_is_gitignored() -> None:
+def test_studystate_generated_state_is_gitignored() -> None:
     gitignore = ROOT / ".gitignore"
     assert gitignore.is_file(), ".gitignore is missing"
     lines = {line.strip() for line in gitignore.read_text(encoding="utf-8").splitlines()}
-    assert ".studydd/" in lines or ".studydd" in lines, ".studydd/ must be gitignored"
+    assert ".studystate/" in lines or ".studystate" in lines, ".studystate/ must be gitignored"
+    assert ".studydd/" not in lines and ".studydd" not in lines, "retired .studydd/ must not be in template .gitignore"
 
 
 def test_validation_scripts_run_with_python() -> None:
@@ -162,7 +166,7 @@ def main() -> int:
         test_setup_helper_has_no_hardcoded_paths,
         test_environment_checker_has_no_hardcoded_paths,
         test_repo_scripts_use_pathlib,
-        test_studydd_generated_state_is_gitignored,
+        test_studystate_generated_state_is_gitignored,
         test_validation_scripts_run_with_python,
         test_dependency_manifest_exists,
     ]

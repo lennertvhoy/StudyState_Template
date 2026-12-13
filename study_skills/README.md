@@ -44,7 +44,7 @@ Study skills are read-only policy files. They are not modified per learner. The 
 ## How to add a new study skill
 
 1. Create `study_skills/<new_id>/SKILL.md` using the same sections as existing skills.
-2. Add the skill ID to `scripts/check_studydd.py` `check_study_skills` required list if it should be a core skill.
+2. Add the skill ID to `scripts/check_studystate.py` `check_study_skills` required list if it should be a core skill.
 3. Update this README to mention the new skill.
 4. Add an example target using the new skill if it helps learners discover it.
 

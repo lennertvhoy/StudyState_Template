@@ -6,7 +6,7 @@ Use this prompt when the learner wants to update sources or when source freshnes
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Review Existing Sources
 
@@ -26,7 +26,7 @@ Use this prompt when the learner wants to update sources or when source freshnes
 1. If a source changes the skill map, propose conservative updates to `state/SKILL_MAP.yaml`.
 2. If a source is stale, lower readiness confidence where appropriate.
 3. Append a source-refresh note to `sessions/SESSION_LOG.md`.
-4. Run `python3 scripts/check_studydd.py`.
+4. Run `python3 scripts/check_studystate.py`.
 
 ## Do Not
 

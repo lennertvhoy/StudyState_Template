@@ -10,6 +10,7 @@
 #   - derived_summary    : generated compact view; safe to regenerate.
 #   - derived_index      : generated lookup; safe to regenerate.
 #   - generated_context  : task-specific runtime context; safe to regenerate.
+#   - runtime_lock       : gitignored single-writer lock; never commit.
 #   - protected          : required for repo health.
 #
 # Boundary (template vs instance):
@@ -24,8 +25,8 @@
 # Agents must check `boundary` before writing. If `boundary: instance` and the
 # repo is in template mode, stop and use `scripts/create_instance.py`.
 
-manifest_version: "1.2"
-last_updated: "2026-10-07"
+manifest_version: "1.4"
+last_updated: "2026-12-07"
 generated_by: "manual"
 
 files:
@@ -44,12 +45,12 @@ files:
     boundary: instance
     load_default: true
     protected: true
-  state/STUDYDD_MODE.yaml:
+  state/STUDYSTATE_MODE.yaml:
     role: canonical
     boundary: template
     load_default: true
     protected: true
-  state/STUDYDD_TEMPLATE_VERSION.yaml:
+  state/STUDYSTATE_TEMPLATE_VERSION.yaml:
     role: canonical
     boundary: template
     load_default: true
@@ -112,11 +113,17 @@ files:
     boundary: template
     load_default: true
     protected: true
-  .studydd/context_pack.md:
+  .studystate/context_pack.md:
     role: generated_context
     boundary: generated
     load_default: false
     generated_by: scripts/build_context_pack.py
+    gitignore: true
+  .studystate/writer.lock:
+    role: runtime_lock
+    boundary: generated
+    load_default: false
+    generated_by: scripts/writer_lock.py
     gitignore: true
   state/TEMPLATE_LOCK.json:
     role: canonical

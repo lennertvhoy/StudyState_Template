@@ -11,9 +11,10 @@ Create a review after a weak, partial, repaired, or shaky answer:
         --confidence low \
         --now "2026-06-24T18:30:00+02:00"
 
-Record the outcome when the learner has reviewed an existing item. A correct
-recall doubles the interval (capped at 30 days, or --max-interval-days); a
-partial or wrong answer counts as a lapse and resets the interval:
+Record the outcome when the learner has reviewed an existing item. FSRS-5
+updates stability, difficulty, and the next interval from elapsed time, grade,
+and confidence (capped at 30 days, or --max-interval-days); a partial or wrong
+answer counts as a lapse and resets the interval to the shortest window:
 
     python3 scripts/schedule_review.py \
         --review-id rev_skill_example_20260624_183000 \
@@ -32,15 +33,21 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
 from review_state import (
+    DEFAULT_DESIRED_RETENTION,
     DEFAULT_MAX_INTERVAL_DAYS,
-    compute_interval,
+    initial_review_state,
     load_yaml,
     parse_now,
     record_review_result,
     save_yaml,
     update_queue_entry,
 )
+from writer_lock import WriterLockError, writer_lock
 
 ROOT = Path(__file__).resolve().parent.parent
 REVIEW_STATE_PATH = ROOT / "reviews" / "REVIEW_STATE.yaml"
@@ -95,7 +102,12 @@ def add_to_queue(review_id: str, skill_id: str, evidence_id: str | None, due_at:
 
 def create_review(args: argparse.Namespace) -> int:
     now = parse_now(args.now)
-    interval = compute_interval(args.grade, args.confidence)
+    interval, stability, difficulty = initial_review_state(
+        args.grade,
+        args.confidence,
+        max_interval_days=args.max_interval_days,
+        desired_retention=args.desired_retention,
+    )
     due_at_str = (now + timedelta(days=interval)).isoformat()
     review_id = make_review_id(args.skill_id, now)
 
@@ -114,8 +126,8 @@ def create_review(args: argparse.Namespace) -> int:
             "due_at": due_at_str,
             "last_reviewed_at": None,
             "interval_days": interval,
-            "stability": None,
-            "difficulty": None,
+            "stability": stability,
+            "difficulty": difficulty,
             "lapses": 0,
             "priority": "normal",
             "status": "scheduled",
@@ -132,6 +144,8 @@ def create_review(args: argparse.Namespace) -> int:
     print(f"  grade: {args.grade}")
     print(f"  confidence: {args.confidence}")
     print(f"  interval_days: {interval}")
+    print(f"  stability: {stability}")
+    print(f"  difficulty: {difficulty}")
     print(f"  due_at: {due_at_str}")
     return 0
 
@@ -146,7 +160,16 @@ def record_review(args: argparse.Namespace) -> int:
         return 1
 
     previous = item.get("interval_days")
-    record_review_result(item, args.grade, args.confidence, now, args.max_interval_days)
+    prev_stability = item.get("stability")
+    prev_difficulty = item.get("difficulty")
+    record_review_result(
+        item,
+        args.grade,
+        args.confidence,
+        now,
+        max_interval_days=args.max_interval_days,
+        desired_retention=args.desired_retention,
+    )
     save_yaml(REVIEW_STATE_PATH, state)
 
     if REVIEW_QUEUE_PATH.is_file():
@@ -157,6 +180,8 @@ def record_review(args: argparse.Namespace) -> int:
     print(f"  grade: {args.grade}")
     print(f"  confidence: {args.confidence}")
     print(f"  interval_days: {previous} -> {item['interval_days']}")
+    print(f"  stability: {prev_stability} -> {item['stability']}")
+    print(f"  difficulty: {prev_difficulty} -> {item['difficulty']}")
     print(f"  lapses: {item['lapses']}")
     print(f"  due_at: {item['due_at']}")
     return 0
@@ -179,6 +204,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_INTERVAL_DAYS,
         help="Upper bound for an expanded interval, for example to stay before a target deadline",
     )
+    parser.add_argument(
+        "--desired-retention",
+        type=float,
+        default=DEFAULT_DESIRED_RETENTION,
+        help="Target recall probability for FSRS-5 scheduling (default: 0.90, range 0.50-0.99)",
+    )
     return parser
 
 
@@ -190,10 +221,21 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give exactly one of --skill-id (new review) or --review-id (record a result)")
     if args.max_interval_days < 1:
         parser.error("--max-interval-days must be at least 1")
+    if not (0.5 <= args.desired_retention <= 0.99):
+        parser.error("--desired-retention must be between 0.50 and 0.99")
 
-    if args.review_id:
-        return record_review(args)
-    return create_review(args)
+    try:
+        with writer_lock(
+            ROOT,
+            owner="script:schedule_review.py",
+            purpose=f"record_review:{args.review_id}" if args.review_id else f"create_review:{args.skill_id}",
+        ):
+            if args.review_id:
+                return record_review(args)
+            return create_review(args)
+    except WriterLockError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return exc.exit_code
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +36,7 @@ def main() -> int:
         print("Error: PyYAML is required.")
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="studydd-compact-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studystate-compact-") as tmp:
         target = Path(tmp) / "Study_Compact"
         remote = "https://github.com/example/Study_Compact.git"
 
@@ -49,7 +50,7 @@ def main() -> int:
             print(result.stderr)
             return 1
 
-        mode_path = target / "state" / "STUDYDD_MODE.yaml"
+        mode_path = target / "state" / "STUDYSTATE_MODE.yaml"
         mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
         mode_data["mode"] = "learner_instance"
         mode_data["personalized"] = True
@@ -109,6 +110,65 @@ def main() -> int:
         )
         session_path.write_text(session_text, encoding="utf-8")
 
+        now = datetime.now(timezone.utc)
+        skill_map_path = target / "state" / "SKILL_MAP.yaml"
+        skill_map = yaml.safe_load(skill_map_path.read_text(encoding="utf-8")) or {}
+        skill_map["skills"] = [
+            {
+                "id": "compact-search-basics",
+                "target_id": "compact-target",
+                "label": "Keyword vs vector retrieval",
+                "status": "practiced",
+                "readiness": 55,
+                "confidence": "medium",
+                "evidence": ["ev_compact_001"],
+            }
+        ]
+        skill_map_path.write_text(yaml.safe_dump(skill_map, sort_keys=False), encoding="utf-8")
+
+        review_state_path = target / "reviews" / "REVIEW_STATE.yaml"
+        review_state = yaml.safe_load(review_state_path.read_text(encoding="utf-8")) or {}
+        review_state["review_items"] = [
+            {
+                "id": "rev_later_overdue",
+                "target_id": "compact-target",
+                "skill_id": "compact-search-basics",
+                "evidence_id": "ev_compact_001",
+                "status": "overdue",
+                "due_at": (now - timedelta(days=2)).isoformat(),
+                "interval_days": 1,
+                "lapses": 1,
+                "ease_factor": 2.0,
+                "last_result": "wrong",
+                "review_mode": "recall",
+                "prompt": "Later overdue item.",
+            },
+            {
+                "id": "rev_earliest_overdue",
+                "target_id": "compact-target",
+                "skill_id": "compact-search-basics",
+                "evidence_id": "ev_compact_001",
+                "status": "overdue",
+                "due_at": (now - timedelta(days=5)).isoformat(),
+                "interval_days": 1,
+                "lapses": 1,
+                "ease_factor": 2.0,
+                "last_result": "wrong",
+                "review_mode": "recall",
+                "prompt": "Earliest overdue item.",
+            },
+        ]
+        review_state_path.write_text(yaml.safe_dump(review_state, sort_keys=False), encoding="utf-8")
+
+        next_actions_path = target / "NEXT_ACTIONS.md"
+        next_actions_path.write_text(
+            "# NEXT_ACTIONS\n\n"
+            "## Current next action\n\n"
+            "- First step: run the earliest overdue review.\n"
+            "- Second step: log evidence.\n",
+            encoding="utf-8",
+        )
+
         print("Running compact_state.py")
         compact = run([sys.executable, "scripts/compact_state.py"], target, check=False)
         print(compact.stdout)
@@ -130,6 +190,12 @@ def main() -> int:
         assert "## Weak skills" in context_text
         assert "## Next action" in context_text
         assert "compact-target" in context_text
+        assert "- **Next overdue review:** rev_earliest_overdue (compact-search-basics)" in context_text, (
+            "Next overdue review must point at the earliest overdue item, not file order"
+        )
+        assert "- First step: run the earliest overdue review.\n- Second step: log evidence." in context_text, (
+            "Multi-line next-action formatting must be preserved in CURRENT_CONTEXT.md"
+        )
 
         evidence_index = yaml.safe_load(evidence_index_path.read_text(encoding="utf-8")) or {}
         assert evidence_index.get("count") == 1, f"Expected 1 evidence item, got {evidence_index.get('count')}"
@@ -142,7 +208,7 @@ def main() -> int:
         assert "No sessions recorded yet." not in summaries_text
 
         print("Running validator")
-        val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+        val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
         print(val.stdout)
         if val.returncode != 0:
             print(val.stderr)

@@ -8,8 +8,8 @@ touch learner state. Use the tool; do not copy files by hand.
 1. Verify repo path: `pwd`, `git rev-parse --show-toplevel`.
 2. Verify remote and branch: `git remote -v`, `git branch --show-current`. Put the instance on a
    private branch with a clean worktree.
-3. Read `state/STUDYDD_MODE.yaml` and confirm `mode` is `learner_instance` or `bootstrap`.
-4. Read `state/STUDYDD_TEMPLATE_VERSION.yaml` and `protocols/UPGRADE_INSTANCE_FROM_TEMPLATE.md`.
+3. Read `state/STUDYSTATE_MODE.yaml` (or legacy `state/STUDYDD_MODE.yaml` on pre-0.14.0 instances) and confirm `mode` is `learner_instance` or `bootstrap`.
+4. Read `state/STUDYSTATE_TEMPLATE_VERSION.yaml` (or legacy `state/STUDYDD_TEMPLATE_VERSION.yaml`) and `protocols/UPGRADE_INSTANCE_FROM_TEMPLATE.md`.
 
 ## Locate the template source
 
@@ -27,12 +27,14 @@ python3 scripts/update_instance.py --target /path/to/instance --apply
 ```
 
 Read the dry run before applying. If it refuses, report why and ask the learner; do not add
-`--replace-edited` or `--allow-dirty` on your own. If the instance has no `studystate:managed`
+`--replace-edited` or `--allow-dirty` on your own. If the instance is still in `legacy` or
+`dual` identifier layout, migrate it once with `scripts/migrate_identifiers.py --target /path/to/instance --apply`
+and commit before re-running the update. If the instance has no `studystate:managed`
 block in `AGENTS.md`, follow "Convert an older instance" in `docs/UPGRADING.md`.
 
 ## Validate
 
-In the instance, run `python3 scripts/check_studydd.py` and read `git diff`. Do not commit if
+In the instance, run `python3 scripts/check_studystate.py` and read `git diff`. Do not commit if
 validation fails.
 
 ## Commit and push

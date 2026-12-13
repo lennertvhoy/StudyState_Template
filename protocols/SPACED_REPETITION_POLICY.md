@@ -65,6 +65,12 @@ In low-energy mode, the agent may still pick a due review but should choose a li
 
 `reviews/REVIEW_STATE.yaml` is the reliable surface. Keep it in sync with `reviews/REVIEW_QUEUE.md`. Use `scripts/schedule_review.py` to add items with timezone-aware `due_at` timestamps and to record each completed review (`--review-id`), which expands or resets the interval. Never hand-edit an item's interval or due date.
 
-## Limitation
+## Algorithm
 
-The current scheduler uses a simple transparent interval map. It can later be replaced by FSRS, SM-2, or another algorithm once the review data is stable, without changing the agent behavior or file surface.
+The scheduler (`scripts/review_state.py`) uses **FSRS-5** (Free Spaced Repetition Scheduler v5, `fsrs-rs` v2.0.0 19-parameter default weights with linear difficulty damping `(10 - D) / 9`, standard library only) behind the `reviews/REVIEW_STATE.yaml` surface:
+
+- Each item stores `stability` (days until recall probability drops from 100% to 90%) and `difficulty` (bounded in `1.0`–`10.0`).
+- StudyState `(grade, confidence)` maps to FSRS ratings: `wrong`/`incorrect`/`partial` -> Again (lapse), `correct` + `low` -> Hard, `correct` + `medium` -> Good, `correct` + `high` -> Easy.
+- Elapsed time since the previous review determines retrievability `R(t, S)` so on-time and overdue recalls earn stronger spacing growth than early reviews, while same-day reviews (`< 1` day) use FSRS-5 short-term stability.
+- When multiple reviews are due or overdue, `scripts/select_next_study_action.py` prioritizes the item with the lowest estimated retrievability first (breaking ties by earliest `due_at`, then `priority`).
+- Legacy items with `stability: null` or `difficulty: null` migrate automatically on their next review using `interval_days` and `lapses`.

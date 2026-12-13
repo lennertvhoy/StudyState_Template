@@ -1,6 +1,6 @@
 # StudyState Principles
 
-StudyState applies StateDD principles to learning.
+StudyState applies StateSpec (formerly StateDD) principles to learning.
 
 ## 1. One Happy Path
 

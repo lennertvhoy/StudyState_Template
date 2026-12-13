@@ -59,3 +59,4 @@ a dry-run-first update command that refuses on edits, and a fleet report.
 
 - Slice: `template-hardening-001`
 - Evidence: `evidence/template-hardening-001/summary.md`
+- Amended by: [ADR-0006](0006-keep-unchanged-upstream-edited-managed-files.md) (managed files edited locally but unchanged upstream are preserved as `keep (edited)` rather than refused)

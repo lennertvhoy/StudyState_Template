@@ -6,9 +6,10 @@ This is a **fast-path** operation. Write minimal state and validate only the tou
 
 ## Before Writing
 
-1. Propose the update to the learner.
-2. Wait for confirmation unless auto-updates are explicitly authorized.
-3. If the learner overrides, record the override in evidence and session logs.
+1. Confirm single-writer ownership (`protocols/SINGLE_WRITER_POLICY.md`): if you hold a session lease, confirm it is still active (`STUDYSTATE_WRITER_TOKEN=<token> python3 scripts/writer_lock.py status --require-held`); never write while another active writer holds the writer lock.
+2. Propose the update to the learner.
+3. Wait for confirmation unless auto-updates are explicitly authorized.
+4. If the learner overrides, record the override in evidence and session logs.
 
 Identify touched files before writing:
 
@@ -65,5 +66,5 @@ Leave these for session close unless the learner explicitly requests otherwise:
 2. If targeted validation passes, continue.
 3. If targeted validation fails, escalate to a session-boundary or deep-audit pass:
    ```bash
-   python3 scripts/check_studydd.py
+   python3 scripts/check_studystate.py
    ```

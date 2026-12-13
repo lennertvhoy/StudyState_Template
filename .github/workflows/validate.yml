@@ -46,7 +46,7 @@ jobs:
 
       - name: Run validator
         if: matrix.os == 'ubuntu-latest'
-        run: python scripts/check_studydd.py
+        run: python scripts/check_studystate.py
 
       - name: Check the template release surface
         if: matrix.os == 'ubuntu-latest'

@@ -11,6 +11,198 @@ Older history is in Git (`git log`) and the pull requests of the repository. The
 pre-0.12.0 evidence bundles and design plans were removed from the tree; they are
 at the local tag `pre-v6-core` (`git show pre-v6-core:Evidence/`).
 
+## Unreleased
+
+Instance action: **none**.
+
+## 0.15.1 - 2026-12-07
+
+Instance action: **mechanical**. Run `python3 scripts/update_instance.py --target <instance>` (dry
+run), review the plan, and re-run with `--apply` (see `docs/UPGRADING.md`). Instances still in
+`legacy` or `dual` layout must complete the `0.15.0` canonical migration
+(`python3 scripts/migrate_identifiers.py --target <instance> --apply`) first.
+
+### Changed
+
+- `scripts/update_instance.py` (`template_only`, [ADR-0006](docs/adr/0006-keep-unchanged-upstream-edited-managed-files.md),
+  amending [ADR-0002](docs/adr/0002-declare-ownership-and-update-instances-mechanically.md)) and
+  `docs/UPGRADING.md` (`managed`): locally edited `managed` files that the template has not changed
+  since install (`new == locked`) are kept in place as `keep (edited)` (`template unchanged since
+  install; local edit kept`) instead of tripping `REPLACE EDITED` or being overwritten by
+  `--replace-edited`. `state/TEMPLATE_LOCK.json` retains the template's digest so a later upstream
+  edit to that file still refuses with `REPLACE EDITED`, and `--check` exits `0` once the release
+  is applied. Updated `docs/UPGRADING.md` intro, ownership table, "Read the report" rows
+  (`REPLACE EDITED`, `keep (edited)`), and `--replace-edited` wording to match.
+- `scripts/template_ownership.py` (`managed`): moved untracked `SKIP_DIRS` / `SKIP_NAMES` /
+  `SKIP_SUFFIXES` filtering into single-point `template_files()` so Git-backed ownership checks
+  ignore stale untracked caches (such as a leftover pre-0.15.0 `.studydd/` directory) consistently
+  with `_walk()` across `scripts/test_ownership.py`, `scripts/create_instance.py`,
+  `scripts/update_instance.py`, and `scripts/template_release.py` while still failing closed on any
+  explicitly tracked path or other unclassified untracked file; removed the temporary duplicate
+  helpers from `scripts/update_instance.py` and `scripts/template_release.py`.
+- `scripts/test_learner_adaptation.py` and `scripts/test_question_quality.py` (`managed`): switched
+  temporary test fixtures from legacy `state/STUDYDD_MODE.yaml` to canonical
+  `state/STUDYSTATE_MODE.yaml`.
+- The StudyState version is `0.15.1`.
+
+## 0.15.0 - 2026-12-07
+
+Instance action: **semantic**. Release `0.15.0` retires the legacy `studydd` compatibility
+aliases shipped in `0.14.0` (Phase 2) after StatePort landed dual-read support on `main`
+(`ea668257`). Existing learner instances in `legacy` or `dual` layout must migrate to the
+canonical layout once before running mechanical updates:
+
+1. `python3 scripts/migrate_identifiers.py --target <instance> --apply` (dry run first without
+   `--apply`), review `git diff`, validate with `python3 scripts/check_studystate.py`, and commit.
+2. `python3 scripts/update_instance.py --target <instance> --apply` to update managed files,
+   remove retired shims, and advance `state/STUDYSTATE_TEMPLATE_VERSION.yaml` to `0.15.0`.
+
+Read-only `legacy` marker detection remains in `scripts/studystate_paths.py`,
+`scripts/check_studystate.py`, and `scripts/migrate_identifiers.py` so pre-0.14.0 instances stay
+readable, validatable, and migratable in one step without checking out `0.14.x`.
+
+### Removed
+
+- Retired the 9 Phase 1 legacy artifacts from the template:
+  - `state/STUDYDD_MODE.yaml` and `state/STUDYDD_TEMPLATE_VERSION.yaml` mirrors;
+  - `scripts/check_studydd.py`, `scripts/setup_studydd.py` delegating shims, and
+    `scripts/test_check_studydd_examples.py` (replaced by `scripts/test_check_studystate_examples.py`);
+  - `docs/studydd-principles.md`;
+  - `.studydd/` and `.studydd/state_cache.json` entries in `.gitignore`;
+  - `state/STUDYDD_TEMPLATE_VERSION.yaml` composite entry in `core/ownership.json`;
+  - legacy `studydd.compatibility-view/v1` schema alias, `studydd-*@example.invalid`
+    placeholders, and `.studydd/` write-mirror branch in `scripts/studystate_paths.py`.
+- Removed `legacy_alias` / `canonical_path` and `.studydd/*` entries from
+  `state/STATE_MANIFEST.yaml` (bumped to manifest v1.4) and removed lockstep dual writes from
+  `create_instance.py`, `init_learner.py`, and `update_instance.py`.
+
+### Changed
+
+- Moved the single-writer lock (`scripts/writer_lock.py`, `protocols/SINGLE_WRITER_POLICY.md`,
+  `state/STATE_MANIFEST.yaml`, `scripts/check_studystate.py`) from `.studydd/writer.lock` to
+  `.studystate/writer.lock`.
+- `scripts/create_instance.py` now casts instances directly in `canonical` layout
+  (`state/STUDYSTATE_MODE.yaml`, `state/STUDYSTATE_TEMPLATE_VERSION.yaml`, `.studystate/`).
+- `scripts/migrate_identifiers.py` now defaults to `--mode canonical` (one-step `legacy`/`dual`
+  -> `canonical`); `scripts/init_learner.py` and `scripts/update_instance.py` fail closed on
+  non-canonical layouts with the exact migration command.
+- Updated `scripts/check_phase2_readiness.py` (with `scripts/test_phase2_readiness.py`),
+  `core/PHASE2_RETIREMENT.md`, `core/AGENTS.studystate.md`, `AGENTS.md`, CI workflow, docs,
+  prompts, protocols, and the test suite for canonical `0.15.0`.
+- The StudyState version is `0.15.0`.
+
+## 0.14.0 - 2026-12-04
+
+Instance action: **mechanical** (plus optional `scripts/migrate_identifiers.py` for seeded
+marker files). Run `python3 scripts/update_instance.py --target <instance>` (dry run) and
+`--apply`; pre-0.14.0 instances keep working on their legacy `state/STUDYDD_*.yaml` markers
+with zero untracked cache files, and can adopt canonical `state/STUDYSTATE_*.yaml` markers
+and `.studystate/` (or roll back) at any time with
+`python3 scripts/migrate_identifiers.py --target <instance> --apply` (see
+`docs/naming-and-compatibility.md` and `docs/UPGRADING.md`).
+
+### Added
+
+- **Machine-identifier migration (Phase 1 — canonical identifiers + compatibility aliases)**
+  (`scripts/studystate_paths.py`, `scripts/check_studystate.py`, `scripts/setup_studystate.py`,
+  `scripts/migrate_identifiers.py`, `state/STUDYSTATE_MODE.yaml`,
+  `state/STUDYSTATE_TEMPLATE_VERSION.yaml`, `docs/studystate-principles.md`,
+  `docs/adr/0005-machine-identifier-migration-and-compatibility-aliases.md`,
+  `scripts/test_identifier_migration.py`):
+  - Introduces stdlib-only `scripts/studystate_paths.py` supporting `legacy`, `dual`, and
+    `canonical` layouts, dual-read resolution, split-brain drift detection, and schema ID
+    alias matching (`studystate.compatibility-view/v1` and `studydd.compatibility-view/v1`).
+  - Ships canonical `scripts/check_studystate.py`, `scripts/setup_studystate.py`, and
+    `docs/studystate-principles.md` while keeping `scripts/check_studydd.py`,
+    `scripts/setup_studydd.py`, and `docs/studydd-principles.md` as zero-duplication
+    compatibility aliases.
+  - Ships `state/STUDYSTATE_MODE.yaml` and `state/STUDYSTATE_TEMPLATE_VERSION.yaml` alongside
+    synced `state/STUDYDD_*.yaml` mirrors (`dual` layout) so newly cast instances work with
+    both canonical tooling and existing StatePort adapters.
+  - Adds `scripts/migrate_identifiers.py` (dry run by default, `--apply`,
+    `--mode dual|canonical`, `--rollback`, `--check`, `--json`, atomic writes, dirty-tree and
+    split-brain guards) to upgrade or roll back instances without touching learner state.
+  - Adds `.studystate/` and `.studystate/state_cache.json` to `.gitignore` alongside
+    `.studydd/`; `build_context_pack.py` and `compact_state.py` write `.studystate/` (and
+    mirror `.studydd/` when gitignored) without dirtying unmigrated legacy instances.
+
+### Changed
+
+- Updated lifecycle and runtime scripts (`template_ownership.py`, `template_release.py`,
+  `create_instance.py`, `update_instance.py`, `init_learner.py`, `convert_legacy_agents.py`,
+  `build_context_pack.py`, `compact_state.py`, `check_environment.py`, `agent_preflight.py`,
+  `plan_learning_activity.py`, `record_source_check.py`, `plan_state_update.py`,
+  `agent_privacy_check.py`, `run_demo_replay.py`) to resolve canonical and legacy identifiers
+  through `scripts/studystate_paths.py` and keep present marker pairs in lockstep.
+- Updated `state/STATE_MANIFEST.yaml` (v1.3) and `core/ownership.json` to classify canonical
+  and legacy marker pairs (`composite` for both version files; `legacy_alias` /
+  `canonical_path` metadata in the manifest).
+- Updated `core/AGENTS.studystate.md`, `AGENTS.md`, CI workflows, `docs/naming-and-compatibility.md`,
+  `docs/stateport-integration.md` (with the coordinated StatePort dual-read checklist),
+  `docs/architecture.md`, `docs/UPGRADING.md`, `docs/setup.md`, `docs/agent-native-quickstart.md`,
+  `docs/demo-walkthrough.md`, `docs/first-run-walkthrough.md`, `docs/how-to-use-with-*.md`,
+  `PROMPTS/*`, `protocols/*`, `study_skills/*`, `NEXT_ACTIONS.md`, `CONTRIBUTING.md`,
+  `SECURITY.md`, `.github/pull_request_template.md`, `core/MAINTAINING.md`, and `README.md` to
+  use canonical `studystate` identifiers and keep dual mode markers in lockstep during
+  instantiation.
+- The StudyState version is `0.14.0`.
+
+## 0.13.0 - 2026-12-04
+
+Instance action: **mechanical**. Run `python3 scripts/update_instance.py --target <instance>` (dry
+run), review the plan, and re-run with `--apply` (see `docs/UPGRADING.md`). Instances cast before
+0.12.0 still need the one-time `AGENTS.md` conversion first, now automated by
+`scripts/convert_legacy_agents.py`.
+
+### Added
+
+- **FSRS-5 spaced-repetition scheduler** (`scripts/review_state.py`, `scripts/schedule_review.py`,
+  `scripts/select_next_study_action.py`, `scripts/check_studydd.py`): replaces the fixed
+  interval-doubling map with the 19-parameter FSRS-5 (`fsrs-rs` v2.0.0) memory model behind the
+  existing `reviews/REVIEW_STATE.yaml` surface. Populates and validates `stability` and
+  `difficulty`, supports `--desired-retention` (default `0.90`) and `--max-interval-days`
+  (default `30`), handles same-day short-term and elapsed-time spacing curves, migrates legacy
+  null-state items transparently on the next review, orders due reviews by lowest retrievability
+  first, and verifies exact parity against `fsrs-rs` v2.0.0 reference vectors.
+- **One-command learner initialization** (`scripts/init_learner.py`, `scripts/test_init_learner.py`):
+  initializes a freshly cast `bootstrap` instance atomically (writing `targets/<id>/TARGET.yaml`,
+  learner profile, first pending skill, `NEXT_ACTIONS.md`, and `mode: learner_instance`, running
+  `check_studydd.py` with rollback on failure, supporting `--dry-run`, and refusing a second run).
+  `PROMPTS/coding_agent_start_prompt.md` now routes bootstrap initialization through this script.
+- **Automated pre-0.12.0 `AGENTS.md` conversion helper** (`scripts/convert_legacy_agents.py`,
+  `core/legacy_agents_fingerprints.json`, `scripts/test_convert_legacy_agents.py`): converts legacy
+  instances lacking a `studystate:managed` block while preserving ProjectState blocks, local rules,
+  owner directives, line endings, and file permissions (dry run by default, `--diff`, `--output`,
+  `--apply`).
+- **First-run learner walkthrough** (`docs/first-run-walkthrough.md`, indexed in `docs/README.md`).
+- **`formerly_managed` ownership releases** (`core/ownership.json`, `scripts/template_ownership.py`,
+  `scripts/update_instance.py`): reclassifying a managed file to seeded drops its stale lock entry
+  during updates without deleting or overwriting the file in existing instances.
+
+### Changed
+
+- Moved `scripts/projectstate_verify.py` from `managed` to `seeded` (and listed it in
+  `formerly_managed`), so ProjectState tools are updated via `projectstate_update.py` rather than
+  overwritten by StudyState updates.
+- Updated the template's own ProjectState coordination core to release `6.5.0`.
+- Updated protocols, guides, study skills, and the public demo fixture for FSRS-5,
+  `init_learner.py`, `convert_legacy_agents.py`, and `formerly_managed` lock releases.
+- Made version-bump tests (`scripts/test_update_instance.py`, `scripts/test_instance_journey.py`,
+  `scripts/test_template_release.py`, `scripts/testkit.py`) version-agnostic by deriving synthetic
+  next versions from `state/STUDYDD_TEMPLATE_VERSION.yaml`.
+- The StudyState version is `0.13.0`.
+
+### Fixed
+
+- `scripts/compact_state.py`: sorts due reviews chronologically instead of lexicographically and
+  preserves multi-line `NEXT_ACTIONS.md` entries (`scripts/test_compact_state.py`).
+- `scripts/create_instance.py`: compacts state on instance creation and fixes Windows path
+  portability alongside `scripts/init_learner.py`.
+- `scripts/update_instance.py`: prints the managed-file report even when refusing a pre-0.12.0
+  instance without a `studystate:managed` block; skips rewriting `state/STUDYDD_TEMPLATE_VERSION.yaml`
+  on release-only lock refreshes at the same template version; ignores agent scratch directories
+  (`.claude`, `.opencode`) during template walks.
+
 ## 0.12.0 - 2026-10-07
 
 Instance action: **semantic, once**. An instance cast before 0.12.0 has no

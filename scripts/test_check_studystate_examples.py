@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for scripts/check_studydd.py reference-fixture handling.
+"""Regression tests for scripts/check_studystate.py reference-fixture handling.
 
 EXAMPLES/ fixtures carry deterministic source timestamps ("deterministic test
 metadata"). The validator must not fail on wall-clock staleness for them, while
@@ -22,7 +22,7 @@ IGNORED_COPY_ENTRIES = {
     ".venv",
     "__pycache__",
     ".pytest_cache",
-    ".studydd",
+    ".studystate",
 }
 
 
@@ -38,7 +38,7 @@ def copy_repo(dst: Path) -> Path:
 
 def run_validator(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "scripts/check_studydd.py", *args],
+        [sys.executable, "scripts/check_studystate.py", *args],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -118,7 +118,7 @@ def add_expired_live_target(repo: Path) -> None:
 def main() -> int:
     failures: list[str] = []
 
-    with tempfile.TemporaryDirectory(prefix="studydd-validator-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studystate-validator-") as tmp:
         repo = copy_repo(Path(tmp) / "repo")
 
         # 1. Expired EXAMPLES fixture timestamps must not fail validation.
@@ -177,7 +177,7 @@ def main() -> int:
             print(f"FAIL: {failure}")
         return 1
 
-    print("All check_studydd reference-snapshot tests passed.")
+    print("All check_studystate reference-snapshot tests passed.")
     return 0
 
 

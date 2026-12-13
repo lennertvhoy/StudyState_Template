@@ -19,26 +19,33 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from check_source_freshness import VOLATILITY_MAX_AGE_DAYS
-from next_activity_decision import (
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from check_source_freshness import VOLATILITY_MAX_AGE_DAYS  # noqa: E402
+from next_activity_decision import (  # noqa: E402
     choose_activity_decision,
     count_due_reviews,
     find_weakest_skill,
     recent_activity_types,
 )
+from writer_lock import inspect_lock  # noqa: E402
+
+import studystate_paths as sp
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTEXT_PACK_DIR = ROOT / ".studydd"
-CONTEXT_PACK_PATH = CONTEXT_PACK_DIR / "context_pack.md"
-STATE_CACHE_PATH = CONTEXT_PACK_DIR / "state_cache.json"
+CONTEXT_PACK_DIR = ROOT / sp.CANONICAL_RUNTIME_DIR
+CONTEXT_PACK_PATH = CONTEXT_PACK_DIR / sp.CONTEXT_PACK_FILENAME
+STATE_CACHE_PATH = CONTEXT_PACK_DIR / sp.STATE_CACHE_FILENAME
 PERFORMANCE_BUDGET_PATH = ROOT / "state" / "PERFORMANCE_BUDGET.yaml"
 
 CANONICAL_STATE_FILES = [
     "state/STUDY_STATE.yaml",
     "state/SKILL_MAP.yaml",
     "reviews/REVIEW_STATE.yaml",
-    "state/STUDYDD_MODE.yaml",
-    "state/STUDYDD_TEMPLATE_VERSION.yaml",
+    sp.CANONICAL_MODE_PATH,
+    sp.CANONICAL_VERSION_PATH,
     "state/STATE_MANIFEST.yaml",
     "state/PERFORMANCE_BUDGET.yaml",
     "state/ACTIVITY_STATE.yaml",
@@ -506,7 +513,7 @@ def relevant_reviews(review_state: dict, review_id: str | None, skill_ids: set[s
 
 
 def cache_used() -> bool:
-    return STATE_CACHE_PATH.is_file()
+    return sp.runtime_read_path(ROOT, sp.STATE_CACHE_FILENAME).is_file()
 
 
 def build_context_pack(
@@ -552,7 +559,16 @@ def build_context_pack(
     review_state: dict = {}
     mode_data: dict = {}
 
-    for rel in CANONICAL_STATE_FILES:
+    active_mode_rel = sp.resolve_mode_path(ROOT).relative_to(ROOT).as_posix()
+    active_version_rel = sp.resolve_version_path(ROOT).relative_to(ROOT).as_posix()
+    resolved_canonical_files = [
+        active_mode_rel if rel == sp.CANONICAL_MODE_PATH else (
+            active_version_rel if rel == sp.CANONICAL_VERSION_PATH else rel
+        )
+        for rel in CANONICAL_STATE_FILES
+    ]
+
+    for rel in resolved_canonical_files:
         path = ROOT / rel
         if path.is_file():
             included.append((rel, "canonical state or manifest"))
@@ -562,7 +578,7 @@ def build_context_pack(
     study_state = load_yaml(ROOT / "state" / "STUDY_STATE.yaml")
     skill_map = load_yaml(ROOT / "state" / "SKILL_MAP.yaml")
     review_state = load_yaml(ROOT / "reviews" / "REVIEW_STATE.yaml")
-    mode_data = load_yaml(ROOT / "state" / "STUDYDD_MODE.yaml")
+    mode_data = load_yaml(sp.resolve_mode_path(ROOT))
     evidence_index = load_yaml(ROOT / "state" / "EVIDENCE_INDEX.yaml")
 
     target_path = active_target_path(study_state)
@@ -570,12 +586,30 @@ def build_context_pack(
     if active_skill:
         study_skill = active_skill
 
+    wl_status = inspect_lock(ROOT)
+    if wl_status.state == "unlocked":
+        writer_lock_summary = "unlocked"
+    elif wl_status.state == "active":
+        wl_rec = wl_status.record or {}
+        yours = ", held by you" if wl_status.held_by_caller else ""
+        writer_lock_summary = (
+            f"active (owner: {wl_rec.get('owner', 'unknown')}, "
+            f"mode: {wl_rec.get('mode', 'unknown')}, expires: {wl_rec.get('expires_at', 'unknown')}{yours})"
+        )
+    else:
+        wl_rec = wl_status.record or {}
+        writer_lock_summary = (
+            f"stale ({wl_status.stale_reason or 'stale'}; owner: {wl_rec.get('owner', 'unknown')}; "
+            "inspect git status and clear with scripts/writer_lock.py break-stale)"
+        )
+
     body_lines.extend([
         "## Mode and remote",
         "",
         f"- **Mode:** {mode_data.get('mode', 'unknown')}",
         f"- **Template remote:** {mode_data.get('template_remote', 'unknown')}",
         f"- **Public safe:** {mode_data.get('public_safe', 'unknown')}",
+        f"- **Writer lock:** {writer_lock_summary}",
         f"- **Context pack cache used:** {metadata['cache_used']}",
         "",
         "## Active target",
@@ -906,8 +940,13 @@ def main() -> int:
         review_id=args.review_id,
     )
 
-    CONTEXT_PACK_DIR.mkdir(parents=True, exist_ok=True)
-    CONTEXT_PACK_PATH.write_text(pack, encoding="utf-8")
+    primary_dir, mirror_dirs = sp.runtime_write_dirs(ROOT)
+    primary_path = primary_dir / sp.CONTEXT_PACK_FILENAME
+    primary_dir.mkdir(parents=True, exist_ok=True)
+    primary_path.write_text(pack, encoding="utf-8")
+    for mirror_dir in mirror_dirs:
+        mirror_dir.mkdir(parents=True, exist_ok=True)
+        (mirror_dir / sp.CONTEXT_PACK_FILENAME).write_text(pack, encoding="utf-8")
 
     print("StudyState context pack built.")
     print("")
@@ -930,7 +969,7 @@ def main() -> int:
         for rel, reason in skipped:
             print(f"- {rel}: {reason}")
     print("")
-    print(f"Output: {CONTEXT_PACK_PATH.relative_to(ROOT).as_posix()}")
+    print(f"Output: {primary_path.relative_to(ROOT).as_posix()}")
     return 0
 
 

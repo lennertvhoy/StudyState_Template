@@ -73,6 +73,9 @@ if _days:
 
 def discover(only: str | None) -> list[Path]:
     tests = sorted(SCRIPTS.glob("test_*.py"))
+    tests_dir = ROOT / "tests"
+    if tests_dir.is_dir():
+        tests.extend(sorted(tests_dir.glob("test_*.py")))
     if only:
         tests = [t for t in tests if only in t.name]
     return tests

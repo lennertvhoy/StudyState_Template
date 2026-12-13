@@ -23,6 +23,13 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import studystate_paths as sp  # noqa: E402
+from writer_lock import WriterLockError, writer_lock  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 STUDY_STATE_PATH = ROOT / "state" / "STUDY_STATE.yaml"
@@ -36,8 +43,8 @@ CURRENT_CONTEXT_PATH = ROOT / "state" / "CURRENT_CONTEXT.md"
 EVIDENCE_INDEX_PATH = ROOT / "state" / "EVIDENCE_INDEX.yaml"
 SESSION_SUMMARIES_PATH = ROOT / "sessions" / "SESSION_SUMMARIES.md"
 
-STATE_CACHE_DIR = ROOT / ".studydd"
-STATE_CACHE_PATH = STATE_CACHE_DIR / "state_cache.json"
+STATE_CACHE_DIR = ROOT / sp.CANONICAL_RUNTIME_DIR
+STATE_CACHE_PATH = STATE_CACHE_DIR / sp.STATE_CACHE_FILENAME
 
 SOURCE_FILES = {
     "evidence_log": EVIDENCE_LOG_PATH,
@@ -123,6 +130,7 @@ def weak_skills(skill_map: dict) -> list[dict]:
 
 
 def due_reviews(review_state: dict, now: datetime) -> tuple[list[dict], list[dict]]:
+    """Return (due, overdue) actionable reviews, each sorted most-urgent first."""
     due: list[dict] = []
     overdue: list[dict] = []
     for item in review_state.get("review_items") or []:
@@ -131,6 +139,10 @@ def due_reviews(review_state: dict, now: datetime) -> tuple[list[dict], list[dic
             due.append(item)
         elif status == "overdue":
             overdue.append(item)
+    sentinel = datetime.max.replace(tzinfo=timezone.utc)
+    sort_key = lambda item: (parse_iso(item.get("due_at")) or sentinel, str(item.get("id") or ""))
+    due.sort(key=sort_key)
+    overdue.sort(key=sort_key)
     return due, overdue
 
 
@@ -220,17 +232,21 @@ def file_fingerprint(path: Path) -> dict:
 
 
 def load_state_cache() -> dict:
-    if not STATE_CACHE_PATH.is_file():
+    cache_path = sp.runtime_read_path(ROOT, sp.STATE_CACHE_FILENAME)
+    if not cache_path.is_file():
         return {}
     try:
-        return json.loads(STATE_CACHE_PATH.read_text(encoding="utf-8")) or {}
+        return json.loads(cache_path.read_text(encoding="utf-8")) or {}
     except Exception:
         return {}
 
 
 def save_state_cache(cache: dict) -> None:
-    STATE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    STATE_CACHE_PATH.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding="utf-8")
+    payload = json.dumps(cache, indent=2, sort_keys=True)
+    primary_dir, mirror_dirs = sp.runtime_write_dirs(ROOT)
+    for cache_dir in [primary_dir, *mirror_dirs]:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        (cache_dir / sp.STATE_CACHE_FILENAME).write_text(payload, encoding="utf-8")
 
 
 def current_fingerprints() -> dict:
@@ -346,7 +362,8 @@ def build_current_context(
     if "## Current next action" in next_actions_text:
         action_section = next_actions_text.split("## Current next action", 1)[1]
         action_section = action_section.split("##", 1)[0]
-        current_action = action_section.strip().replace("\n", " ")
+        # Preserve multi-line markdown formatting so structured next-action records stay readable.
+        current_action = action_section.strip()
     lines.extend([
         "",
         "## Next action",
@@ -493,7 +510,12 @@ def main() -> int:
         return 0
 
     print("Compacting StudyState state...")
-    did_work, _ = compact(force=args.force)
+    try:
+        with writer_lock(ROOT, owner="script:compact_state.py", purpose="compact_state"):
+            did_work, _ = compact(force=args.force)
+    except WriterLockError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return exc.exit_code
     if not did_work:
         print("(Use --force to rebuild anyway.)")
     return 0

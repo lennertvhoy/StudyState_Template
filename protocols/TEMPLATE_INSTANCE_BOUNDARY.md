@@ -16,7 +16,7 @@ There are two complementary maps. Use the one that answers your question.
 
 ## Enforcement
 
-- `scripts/check_studydd.py` reads `boundary`. In template mode it **fails** if any `boundary: instance` file contains learner-specific data. A violation is an error, not a warning: the template is public.
+- `scripts/check_studystate.py` reads `boundary`. In template mode it **fails** if any `boundary: instance` file contains learner-specific data. A violation is an error, not a warning: the template is public.
 - `scripts/template_release.py check` fails if a shipped file has no owner class, and `create_instance.py` refuses to cast from a template in that state.
 
 ## Agent rule
@@ -30,9 +30,9 @@ Before writing any state file, check `state/STATE_MANIFEST.yaml` for its `bounda
 ## How to recover if the boundary is violated
 
 1. Stop writing state.
-2. Identify the touched `boundary: instance` files (`python3 scripts/check_studydd.py` names them).
+2. Identify the touched `boundary: instance` files (`python3 scripts/check_studystate.py` names them).
 3. Either revert those files to the template's generic placeholders, or copy the work to a new learner instance with `scripts/create_instance.py` and then sanitize the template repo.
-4. Run `python3 scripts/check_studydd.py` in the template repo and confirm it passes.
+4. Run `python3 scripts/check_studystate.py` in the template repo and confirm it passes.
 5. Review `protocols/PRIVACY_REVIEW.md` before pushing anything that may have touched learner data.
 
 ## Cross-links

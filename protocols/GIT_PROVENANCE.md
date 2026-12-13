@@ -24,7 +24,7 @@ Git config into the learner repo:
 
 ```bash
 git config user.name "StudyState Agent"
-git config user.email "studydd-agent@example.invalid"
+git config user.email "studystate-agent@example.invalid"
 ```
 
 Use repo-local config only. Do not use `--global`.

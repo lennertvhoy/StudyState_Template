@@ -42,7 +42,7 @@ StudyState is easiest when you use it with a coding agent. You do not need to ed
 7. **Run validation.**
 
    ```bash
-   python3 scripts/check_studydd.py
+   python3 scripts/check_studystate.py
    ```
 
 ## What The Agent Maintains
@@ -61,7 +61,7 @@ You can inspect these files whenever you want. They are plain Markdown and YAML.
 
 ## Next Steps
 
-- Read `docs/studydd-principles.md` to understand the rules.
+- Read `docs/studystate-principles.md` to understand the rules.
 - Read `docs/inspect-and-override-state.md` to learn how to correct the agent.
 - Read a platform guide such as `docs/how-to-use-with-codex.md` for workflow tips.
 - When the template improves, bring your instance up to date with `docs/UPGRADING.md`.

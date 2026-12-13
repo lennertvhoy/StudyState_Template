@@ -22,7 +22,7 @@ StudyState runs on Linux, macOS, and Windows PowerShell. It uses plain Python an
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python scripts/check_studydd.py
+python scripts/check_studystate.py
 python scripts/run_tests.py
 ```
 
@@ -32,7 +32,7 @@ python scripts/run_tests.py
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python scripts/check_studydd.py
+python scripts/check_studystate.py
 python scripts/run_tests.py
 ```
 
@@ -63,13 +63,13 @@ It exits with a non-zero status if required dependencies are missing, but it **n
 If the environment check reports missing packages, run the setup helper:
 
 ```bash
-python scripts/setup_studydd.py --check
+python scripts/setup_studystate.py --check
 ```
 
 This prints what would be installed and asks whether to continue. To install after reviewing the plan:
 
 ```bash
-python scripts/setup_studydd.py --install
+python scripts/setup_studystate.py --install
 ```
 
 The helper:
@@ -86,7 +86,7 @@ The helper:
 After setup, run the repo health gate:
 
 ```bash
-python scripts/check_studydd.py
+python scripts/check_studystate.py
 ```
 
 `python scripts/run_tests.py` runs every test script in `scripts/` (it discovers them, so nothing is
@@ -134,10 +134,10 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
 
 Install Git from your platform package manager or from <https://git-scm.com/downloads>. StudyState uses Git only for local provenance checks and CI; it does not require a specific Git version.
 
-### Files inside `.studydd/` are showing as untracked
+### Files inside `.studystate/` are showing as untracked
 
-The `.studydd/` directory contains generated context packs and cache files. It is listed in `.gitignore` and should not be committed.
+The `.studystate/` directory contains generated context packs, cache files, and the runtime writer lock. It is listed in `.gitignore` and should not be committed.
 
 ## Consent policy
 
-StudyState does not install dependencies, change system settings, or modify files outside the repo without your explicit consent. The setup helper explains every change and asks before writing anything. You can inspect `scripts/setup_studydd.py` and `requirements.txt` before running them.
+StudyState does not install dependencies, change system settings, or modify files outside the repo without your explicit consent. The setup helper explains every change and asks before writing anything. You can inspect `scripts/setup_studystate.py` and `requirements.txt` before running them.

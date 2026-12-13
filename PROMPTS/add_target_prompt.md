@@ -6,7 +6,7 @@ Use this prompt when the learner wants to add a new certification, exam, intervi
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Gather Target Information
 
@@ -33,4 +33,4 @@ Ask the learner:
 3. Add trusted sources to `sources/SOURCE_INDEX.md`.
 4. Build a conservative skill map in `state/SKILL_MAP.yaml`.
 5. Set `NEXT_ACTIONS.md` to the first one-question action.
-6. Run `python3 scripts/check_studydd.py`.
+6. Run `python3 scripts/check_studystate.py`.

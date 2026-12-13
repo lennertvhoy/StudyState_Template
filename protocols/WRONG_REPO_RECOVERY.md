@@ -14,7 +14,7 @@ immediately.
    git remote -v
    git branch --show-current
    git status --short
-   cat state/STUDYDD_MODE.yaml
+   cat state/STUDYSTATE_MODE.yaml   # or state/STUDYDD_MODE.yaml on pre-0.14.0 instances
    ```
 4. Report every file you have touched in this session.
 5. Revert touched files only if it is clearly safe or the learner explicitly

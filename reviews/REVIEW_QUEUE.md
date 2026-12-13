@@ -32,8 +32,8 @@ Each review item should include:
 - Schedule a review after every partial, incorrect, unclear, repaired, or shaky answer.
 - Do not schedule a review for a single confident correct answer on a fresh skill.
 - First interval after a weak answer: 0 or 1 day (see `protocols/SCHEDULE_REVIEW.md`).
-- Correct recall with medium or high confidence: double the interval, capped by the target deadline or 30 days.
-- Correct but low-confidence recall: repeat the interval.
-- Lapse or partial: reset the interval to its shortest window and increment the lapse count.
+- Correct recall expands `stability` and `interval_days` via FSRS-5 (default 90% desired retention, capped by `--max-interval-days` or 30 days).
+- Correct but low-confidence recall is scored as FSRS Hard: difficulty rises and interval growth stays conservative.
+- Lapse (`wrong`, `incorrect`, or `partial`): increment the lapse count, lower FSRS stability, raise difficulty, and reset the interval to its shortest window (0 or 1 day).
 - Record every completed review with `python3 scripts/schedule_review.py --review-id <id> --grade ... --confidence ...`.
 - Choose a review mode that differs from the original question mode when possible.

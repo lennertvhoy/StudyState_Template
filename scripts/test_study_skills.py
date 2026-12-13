@@ -57,12 +57,14 @@ def make_instance(skill: str | None) -> Path:
         print(result.stderr)
         sys.exit(1)
 
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
-    mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
-    mode_data["mode"] = "learner_instance"
-    mode_data["personalized"] = True
-    mode_data["public_safe"] = "false_or_review_required"
-    mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
+    for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+        mode_path = target / rel
+        if mode_path.is_file():
+            mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
+            mode_data["mode"] = "learner_instance"
+            mode_data["personalized"] = True
+            mode_data["public_safe"] = "false_or_review_required"
+            mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
 
     study_state_path = target / "state" / "STUDY_STATE.yaml"
     study_state = yaml.safe_load(study_state_path.read_text(encoding="utf-8")) or {}
@@ -117,11 +119,11 @@ def main() -> int:
     if result.returncode != 0:
         print(result.stderr)
         return 1
-    pack_text = (target / ".studydd" / "context_pack.md").read_text(encoding="utf-8")
+    pack_text = (target / ".studystate" / "context_pack.md").read_text(encoding="utf-8")
     assert "**Study skill:** it_certification" in pack_text
     assert "study_skills/it_certification/SKILL.md" in pack_text
 
-    val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+    val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
     print(val.stdout)
     if val.returncode != 0:
         print(val.stderr)
@@ -129,7 +131,7 @@ def main() -> int:
 
     print("\nTest: unknown skill fails validation in learner instance mode")
     target = make_instance("nonexistent_skill")
-    val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+    val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
     print(val.stdout)
     if val.returncode == 0:
         print("Expected validation to fail for unknown study skill")

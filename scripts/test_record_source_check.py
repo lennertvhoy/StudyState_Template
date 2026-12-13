@@ -54,12 +54,14 @@ def create_temp_instance(tmp: str, name: str, target_id: str, target_yaml: str) 
         check=True,
     )
 
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
-    mode_data = load_yaml(mode_path)
-    mode_data["mode"] = "learner_instance"
-    mode_data["personalized"] = True
-    mode_data["public_safe"] = "false_or_review_required"
-    save_yaml(mode_path, mode_data)
+    for rel in ("state/STUDYSTATE_MODE.yaml", "state/STUDYDD_MODE.yaml"):
+        mode_path = target / rel
+        if mode_path.is_file():
+            mode_data = load_yaml(mode_path)
+            mode_data["mode"] = "learner_instance"
+            mode_data["personalized"] = True
+            mode_data["public_safe"] = "false_or_review_required"
+            save_yaml(mode_path, mode_data)
 
     study_state = load_yaml(target / "state" / "STUDY_STATE.yaml")
     study_state["learner"]["name"] = f"{name} Test Learner"
@@ -436,7 +438,7 @@ def test_context_pack_reflects_recorded_fresh_source_state() -> None:
             check=False,
         )
         assert result.returncode == 0, result.stderr
-        text = (target / ".studydd" / "context_pack.md").read_text(encoding="utf-8")
+        text = (target / ".studystate" / "context_pack.md").read_text(encoding="utf-8")
         assert "**Recommended activity:** recent_info_check" not in text
         assert "Source freshness:" in text
         assert "Status: fresh" in text

@@ -1,6 +1,8 @@
 ---
 # StudyState template version tracking.
 #
+# Canonical template-version marker (see docs/naming-and-compatibility.md).
+#
 # This file is required in both the public template and every learner instance.
 #
 # Template mode:
@@ -17,7 +19,7 @@
 # Do not edit template_version manually in a learner instance. Use the upgrade
 # protocol in protocols/UPGRADE_INSTANCE_FROM_TEMPLATE.md.
 
-template_version: "0.12.0"
+template_version: "0.15.1"
 template_commit: ""
 naming:
   public_name: StudyState
@@ -25,11 +27,15 @@ naming:
   repository: "https://github.com/lennertvhoy/StudyState_Template.git"
   legacy_repository: "https://github.com/lennertvhoy/StudyDD_Template.git"
   renamed_on: "2026-08-26"
+  migration_phase: "phase_2_canonical"
   note: >-
     Public prose and the repository name moved to StudyState in 0.11.0.
-    Machine identifiers (state/STUDYDD_*.yaml, .studydd/, script filenames,
-    schema IDs) intentionally keep their legacy spellings until a separately
-    versioned migration. See docs/naming-and-compatibility.md.
+    Release 0.14.0 introduced canonical studystate machine identifiers
+    alongside legacy studydd compatibility aliases. Release 0.15.0 completes
+    Phase 2 alias retirement (canonical layout only, .studystate/ runtime
+    directory, and studystate.compatibility-view/v1) while retaining read-only
+    legacy marker reading and one-step migration in scripts/migrate_identifiers.py.
+    See docs/naming-and-compatibility.md.
 instance_created_from_template_version: ""
 instance_created_from_template_commit: ""
 last_template_upgrade_version: ""

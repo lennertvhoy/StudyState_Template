@@ -25,6 +25,55 @@ EXAMPLES_DIR = ROOT / "EXAMPLES"
 
 TRANSFER_COGNITIVE_LEVELS = {"apply", "troubleshoot", "choose-best", "explain", "design"}
 
+INVISIBLE_CHARS = {
+    "\u00ad": "U+00AD (soft hyphen)",
+    "\u200b": "U+200B (zero-width space)",
+}
+
+POSITIONAL_OPTION_TRAPS_RE = re.compile(
+    r"\b(?:all\s+of\s+the\s+above|none\s+of\s+the\s+above|"
+    r"alle\s+bovenstaande(?:\s+antwoorden)?|geen\s+van\s+(?:de\s+)?bovenstaande)\b",
+    re.IGNORECASE,
+)
+
+HARDCODED_OPTION_LETTER_RE = re.compile(
+    r"\b(?:option|choice|answer|antwoord|optie|keuze)\s+[A-F]\b",
+    re.IGNORECASE,
+)
+
+CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+GLUED_ZIE_RE = re.compile(r"\bzie[A-Z][A-Za-z0-9_-]+")
+GLUED_DUTCH_KNOWN_RE = re.compile(
+    r"\b(?:ofterugkerende|eenwachtwoord[a-z-]*|deticket[a-z-]*|gebeurtdoor)\b",
+    re.IGNORECASE,
+)
+GLUED_DIGITS_WORD_RE = re.compile(r"\b\d{2,}([a-z]{5,})\b")
+SAFE_DIGIT_UNIT_SUFFIXES = frozenset({
+    "bytes", "kbytes", "mbytes", "gbytes", "tbytes", "pixel", "pixels",
+    "hours", "years", "months", "weeks", "minutes", "seconds",
+    "ports", "hosts", "nodes", "cores", "threads", "layers", "levels",
+    "steps", "stage", "phase", "point", "points", "percent", "models", "tokens",
+    "items", "users", "groups", "rules", "slots", "words", "chars",
+})
+SHOUTING_BANG_RE = re.compile(r"(?<![!=])!{2,}")
+
+RETIRED_TECH_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("MSOnline", re.compile(r"\bMSOnline\b", re.IGNORECASE)),
+    (
+        "AzureAD PowerShell module",
+        re.compile(
+            r"\b(?:(?:Install-Module|Import-Module|Uninstall-Module)\s+(?:-Name\s+)?AzureAD(?:Preview)?|"
+            r"(?:Connect|Get|Set|New|Remove|Add|Revoke)-AzureAD\w*|"
+            r"AzureAD\s+(?:PowerShell\s+)?module)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    ("NSX-V", re.compile(r"\bNSX-V\b", re.IGNORECASE)),
+    ("docs.microsoft.com", re.compile(r"docs\.microsoft\.com", re.IGNORECASE)),
+    ("technet.microsoft.com", re.compile(r"technet\.microsoft\.com", re.IGNORECASE)),
+)
+
 
 def load_yaml(path: Path) -> dict[str, Any]:
     try:
@@ -242,15 +291,179 @@ def _extract_position(question: dict[str, Any]) -> tuple[int, int] | None:
     return None
 
 
-def discover_question_files(target_id: str | None = None) -> list[tuple[Path, Path]]:
+def _strip_code_spans(text: str) -> str:
+    text = CODE_FENCE_RE.sub(" ", text)
+    return INLINE_CODE_RE.sub(" ", text)
+
+
+def _iter_option_texts(question: dict[str, Any]) -> list[str]:
+    options = question.get("options") or question.get("choices")
+    if not isinstance(options, list):
+        return []
+    out: list[str] = []
+    for opt in options:
+        if isinstance(opt, str):
+            out.append(opt)
+        elif isinstance(opt, dict):
+            for key in ("text", "label_text", "value", "content"):
+                val = opt.get(key)
+                if isinstance(val, str):
+                    out.append(val)
+    return out
+
+
+def _iter_explanation_texts(question: dict[str, Any]) -> list[str]:
+    texts: list[str] = []
+    for key in ("explanation", "rationale", "feedback"):
+        val = question.get(key)
+        if isinstance(val, str):
+            texts.append(val)
+        elif isinstance(val, list):
+            texts.extend(item for item in val if isinstance(item, str))
+    texts.extend(extract_answer_key_text(question.get("private_answer_key")))
+    return texts
+
+
+def _iter_all_question_texts(question: dict[str, Any]) -> list[tuple[str, str]]:
+    """Return (field_label, text) pairs across stems, options, and explanations."""
+    pairs: list[tuple[str, str]] = []
+    for key in ("public_prompt", "question_text", "case_stem"):
+        val = question.get(key)
+        if isinstance(val, str) and val:
+            pairs.append((key, val))
+    for idx, opt in enumerate(_iter_option_texts(question)):
+        pairs.append((f"options[{idx}]", opt))
+    for idx, exp in enumerate(_iter_explanation_texts(question)):
+        pairs.append((f"explanation[{idx}]", exp))
+    for key in ("rubric", "common_traps"):
+        val = question.get(key)
+        if isinstance(val, list):
+            for idx, item in enumerate(val):
+                if isinstance(item, str) and item:
+                    pairs.append((f"{key}[{idx}]", item))
+    return pairs
+
+
+def detect_invisible_unicode(question: dict[str, Any]) -> list[str]:
+    """Flag invisible formatting characters (U+00AD soft hyphen, U+200B zero-width space)."""
+    findings: list[str] = []
+    found_labels: set[str] = set()
+    for field, text in _iter_all_question_texts(question):
+        for ch, desc in INVISIBLE_CHARS.items():
+            if ch in text:
+                key = f"{field}:{desc}"
+                if key not in found_labels:
+                    found_labels.add(key)
+                    findings.append(f"invisible Unicode character {desc} in {field}")
+    return findings
+
+
+def detect_shuffled_option_traps(question: dict[str, Any]) -> list[str]:
+    """Warn on positional option phrases and hardcoded option letters when options may be shuffled."""
+    if question.get("shuffle_options") is False:
+        return []
+    options = _iter_option_texts(question)
+    if not options:
+        return []
+
+    warnings: list[str] = []
+    for idx, opt in enumerate(options):
+        match = POSITIONAL_OPTION_TRAPS_RE.search(opt)
+        if match:
+            warnings.append(
+                f"shuffled-option positional trap '{match.group(0)}' in options[{idx}]"
+            )
+
+    seen_letters: set[str] = set()
+    for exp in _iter_explanation_texts(question):
+        for match in HARDCODED_OPTION_LETTER_RE.finditer(_strip_code_spans(exp)):
+            phrase = match.group(0)
+            if phrase.lower() not in seen_letters:
+                seen_letters.add(phrase.lower())
+                warnings.append(
+                    f"hardcoded option letter reference '{phrase}' in explanation breaks when options are shuffled"
+                )
+    return warnings
+
+
+def detect_prose_corruption(question: dict[str, Any]) -> list[str]:
+    """Warn on glued-word / missing-space corruption and excessive '!!' shouting."""
+    warnings: list[str] = []
+    seen_glued: set[str] = set()
+    shouting_fields: set[str] = set()
+
+    for field, raw_text in _iter_all_question_texts(question):
+        cleaned = _strip_code_spans(raw_text)
+        for match in GLUED_ZIE_RE.finditer(cleaned):
+            token = match.group(0)
+            if token not in seen_glued:
+                seen_glued.add(token)
+                warnings.append(f"possible glued-word corruption '{token}' in {field}")
+        for match in GLUED_DUTCH_KNOWN_RE.finditer(cleaned):
+            token = match.group(0)
+            if token.lower() not in seen_glued:
+                seen_glued.add(token.lower())
+                warnings.append(f"possible glued-word corruption '{token}' in {field}")
+        for match in GLUED_DIGITS_WORD_RE.finditer(cleaned):
+            suffix = match.group(1).lower()
+            token = match.group(0)
+            if suffix not in SAFE_DIGIT_UNIT_SUFFIXES and token not in seen_glued:
+                seen_glued.add(token)
+                warnings.append(f"possible glued-word corruption '{token}' in {field}")
+        if SHOUTING_BANG_RE.search(cleaned) and field not in shouting_fields:
+            shouting_fields.add(field)
+            warnings.append(f"excessive exclamation marks ('!!') in {field}")
+    return warnings
+
+
+def detect_retired_tech(question: dict[str, Any]) -> list[str]:
+    """Warn on retired/deprecated IT technologies (MSOnline, AzureAD PS, NSX-V, docs/technet.microsoft.com)."""
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for field, text in _iter_all_question_texts(question):
+        for label, pattern in RETIRED_TECH_PATTERNS:
+            if label not in seen and pattern.search(text):
+                seen.add(label)
+                warnings.append(f"retired/deprecated technology reference '{label}' in {field}")
+    return warnings
+
+
+def check_duplicate_prompts(
+    questions: list[tuple[dict[str, Any], str, Path]],
+) -> dict[int, list[str]]:
+    """Return per-question-index warnings for duplicate normalized prompts in the same target/bank."""
+    seen: dict[tuple[str, str], tuple[int, str]] = {}
+    warnings: dict[int, list[str]] = defaultdict(list)
+    for idx, (question, target_id, _target_root) in enumerate(questions):
+        prompt = str(question.get("public_prompt") or question.get("question_text") or "").strip()
+        norm = _normalize(prompt)
+        if len(norm) < 12:
+            continue
+        qid = str(question.get("id") or question.get("question_id") or f"#{idx}")
+        key = (target_id, norm)
+        if key in seen:
+            first_idx, first_qid = seen[key]
+            warnings[idx].append(f"duplicate prompt matches '{first_qid}' in target '{target_id}'")
+        else:
+            seen[key] = (idx, qid)
+    return warnings
+
+
+def discover_question_files(
+    target_id: str | None = None,
+    repo_root: Path | None = None,
+) -> list[tuple[Path, Path]]:
     """Return list of (question_path, target_root) for all discovered questions."""
+    base = repo_root or ROOT
+    targets_dir = base / "targets"
+    examples_dir = base / "EXAMPLES"
     found: list[tuple[Path, Path]] = []
 
     roots: list[Path] = []
-    if TARGETS_DIR.is_dir():
-        roots.append(TARGETS_DIR)
-    if EXAMPLES_DIR.is_dir():
-        for example_dir in sorted(EXAMPLES_DIR.iterdir()):
+    if targets_dir.is_dir():
+        roots.append(targets_dir)
+    if examples_dir.is_dir():
+        for example_dir in sorted(examples_dir.iterdir()):
             if not example_dir.is_dir() or example_dir.name.startswith("."):
                 continue
             example_targets = example_dir / "targets"
@@ -269,6 +482,46 @@ def discover_question_files(target_id: str | None = None) -> list[tuple[Path, Pa
                     found.append((question_file, target_root))
 
     return found
+
+
+def discover_question_bank_files(
+    target_id: str | None = None,
+    repo_root: Path | None = None,
+) -> list[Path]:
+    """Return list of YAML card files under question_banks/**/cards/*.yaml."""
+    base = repo_root or ROOT
+    banks_dir = base / "question_banks"
+    if not banks_dir.is_dir():
+        return []
+    files: list[Path] = []
+    for cards_dir in sorted(banks_dir.rglob("cards")):
+        if not cards_dir.is_dir():
+            continue
+        for card_file in sorted(cards_dir.glob("*.yaml")):
+            if not card_file.is_file():
+                continue
+            if target_id is not None and target_id.lower() not in card_file.stem.lower():
+                continue
+            files.append(card_file)
+    return files
+
+
+def iter_bank_questions(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Flatten top-level questions and linked_questions from a question_banks card YAML."""
+    items: list[dict[str, Any]] = []
+    raw_questions = payload.get("questions")
+    if not isinstance(raw_questions, list):
+        return items
+    for q in raw_questions:
+        if not isinstance(q, dict):
+            continue
+        items.append(q)
+        linked = q.get("linked_questions")
+        if isinstance(linked, list):
+            for sub in linked:
+                if isinstance(sub, dict):
+                    items.append(sub)
+    return items
 
 
 def _quality_gate_value(question: dict[str, Any]) -> str | None:
@@ -405,6 +658,12 @@ def lint_question(
     if _readiness_impact(question) and not question.get("transfer_probe"):
         warnings.append("question claims readiness impact but has no transfer_probe")
 
+    # 11. Pedagogical & hygiene backports (IDEA-70).
+    failures.extend(detect_invisible_unicode(question))
+    warnings.extend(detect_shuffled_option_traps(question))
+    warnings.extend(detect_prose_corruption(question))
+    warnings.extend(detect_retired_tech(question))
+
     return failures, warnings
 
 
@@ -459,12 +718,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Lint StudyState question files")
     parser.add_argument("--strict", action="store_true", help="Treat warnings as failures")
     parser.add_argument("--target-id", help="Limit lint to a single target ID")
+    parser.add_argument("--repo", default=None, help="Repository root to inspect (default: script repo root)")
+    parser.add_argument(
+        "--include-banks",
+        action="store_true",
+        help="Also lint multi-question card files under question_banks/**/cards/*.yaml (pedagogical hygiene checks)",
+    )
     parser.add_argument("--now", default=None, help="ISO 8601 timestamp with timezone for deterministic checks")
     args = parser.parse_args()
 
+    repo_root = Path(args.repo).expanduser().resolve() if args.repo else ROOT
+    examples_dir = repo_root / "EXAMPLES"
     now = parse_now(args.now)
 
-    question_files = discover_question_files(args.target_id)
+    question_files = discover_question_files(args.target_id, repo_root=repo_root)
 
     per_question_results: list[tuple[str, list[str], list[str]]] = []
     loaded_questions: list[tuple[dict[str, Any], str, Path]] = []
@@ -486,7 +753,7 @@ def main() -> int:
         target_id = question.get("target_id") or question_file.parent.parent.name
         qid = question.get("id") or question_file.stem
         snapshot_exempt = (
-            EXAMPLES_DIR in question_file.parents and args.now is None
+            examples_dir in question_file.parents and args.now is None
         )
         failures, warnings = lint_question(
             question, target_id, target_root, sources, now, snapshot_exempt=snapshot_exempt
@@ -494,20 +761,43 @@ def main() -> int:
         per_question_results.append((qid, failures, warnings))
         loaded_questions.append((question, target_id, target_root))
 
+    if args.include_banks:
+        for bank_file in discover_question_bank_files(args.target_id, repo_root=repo_root):
+            try:
+                payload = load_yaml(bank_file)
+            except Exception as exc:
+                per_question_results.append((bank_file.stem, [f"could not parse YAML: {exc}"], []))
+                continue
+            if not isinstance(payload, dict):
+                continue
+            bank_target = str(payload.get("cert_id") or bank_file.stem)
+            for item in iter_bank_questions(payload):
+                qid = str(item.get("question_id") or item.get("id") or bank_file.stem)
+                failures = detect_invisible_unicode(item)
+                warnings = (
+                    detect_shuffled_option_traps(item)
+                    + detect_prose_corruption(item)
+                    + detect_retired_tech(item)
+                )
+                per_question_results.append((qid, failures, warnings))
+                loaded_questions.append((item, bank_target, bank_file.parent))
+
     # Cross-question heuristics.
     recall_warnings = check_skill_question_balance(loaded_questions)
     position_warnings = check_option_position_patterns(loaded_questions)
+    duplicate_warnings = check_duplicate_prompts(loaded_questions)
 
-    # Attach cross-question warnings to the first question for each skill so they are surfaced.
+    # Attach cross-question warnings.
     skill_seen: set[str] = set()
     for idx, (question, _target_id, _target_root) in enumerate(loaded_questions):
-        skill_id = question.get("skill_id")
-        if not skill_id or skill_id in skill_seen:
-            continue
-        skill_seen.add(skill_id)
         qid, failures, warnings = per_question_results[idx]
-        warnings.extend(recall_warnings.get(skill_id, []))
-        warnings.extend(position_warnings.get(skill_id, []))
+        if idx in duplicate_warnings:
+            warnings.extend(duplicate_warnings[idx])
+        skill_id = question.get("skill_id")
+        if skill_id and skill_id not in skill_seen:
+            skill_seen.add(skill_id)
+            warnings.extend(recall_warnings.get(skill_id, []))
+            warnings.extend(position_warnings.get(skill_id, []))
         per_question_results[idx] = (qid, failures, warnings)
 
     total_failures = sum(1 for _, failures, _ in per_question_results if failures)

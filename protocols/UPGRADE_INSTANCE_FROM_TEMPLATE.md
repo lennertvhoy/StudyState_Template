@@ -13,10 +13,11 @@
 
 ## Before you start
 
-1. Confirm the instance is `mode: learner_instance` (or `bootstrap`) in `state/STUDYDD_MODE.yaml`.
+1. Confirm the instance is `mode: learner_instance` (or `bootstrap`) in
+   `state/STUDYSTATE_MODE.yaml` (or legacy `state/STUDYDD_MODE.yaml` on pre-0.14.0 instances).
    If it says `template`, stop.
-2. Read `state/STUDYDD_TEMPLATE_VERSION.yaml` for the origin and last upgrade, and
-   `state/TEMPLATE_LOCK.json` for what the template installed.
+2. Read `state/STUDYSTATE_TEMPLATE_VERSION.yaml` (or legacy `state/STUDYDD_TEMPLATE_VERSION.yaml`)
+   for the origin and last upgrade, and `state/TEMPLATE_LOCK.json` for what the template installed.
 3. Confirm the template checkout with the learner. Read its `CHANGELOG.md`: each release
    states its instance action (`none`, `mechanical`, `semantic`).
 4. Read `protocols/GIT_PROVENANCE.md` and `protocols/PRIVACY_REVIEW.md`.
@@ -34,14 +35,16 @@ Read the dry-run report. Do not pass `--replace-edited` or `--allow-dirty` to ma
 refusal go away: each refusal means a person's edit or uncommitted work is at stake. Show
 the learner the files involved and let them decide (`docs/UPGRADING.md`, "Refusals and flags").
 
-## Older instance without the StudyState block
+## Older instance without canonical markers or the StudyState block
 
-The tool refuses an instance whose `AGENTS.md` has no `studystate:managed` block. That
-conversion is a one-time semantic merge: `docs/UPGRADING.md`, "Convert an older instance".
+The tool refuses an instance that is still in `legacy` or `dual` identifier layout
+(migrate once with `python3 scripts/migrate_identifiers.py --target /path/to/instance --apply`
+and commit first), or whose `AGENTS.md` has no `studystate:managed` block (one-time semantic
+merge: `docs/UPGRADING.md`, "Convert an older instance").
 
 ## After applying
 
-1. In the instance, read `git diff` and run `python3 scripts/check_studydd.py`.
+1. In the instance, read `git diff` and run `python3 scripts/check_studystate.py`.
 2. If validation fails, stop and report; do not commit a broken upgrade.
 3. Commit the upgrade separately from any study-session changes:
 

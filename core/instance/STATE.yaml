@@ -10,9 +10,9 @@ current_slice:
   status: planned
   # Human-owned. Agents may report results but may not weaken these criteria.
   acceptance:
-    - "The learner profile and first target exist and python3 scripts/check_studydd.py passes in learner_instance mode."
+    - "The learner profile and first target exist and python3 scripts/check_studystate.py passes in learner_instance mode."
     - "One question, its graded answer, an evidence entry, and a review are recorded for the first target."
-    - "The learner can resume from .studydd/context_pack.md and NEXT_ACTIONS.md alone."
+    - "The learner can resume from .studystate/context_pack.md and NEXT_ACTIONS.md alone."
   primary_journey:
     description: "Run one StudyState session with the agent: orient, ask one question, grade it, record evidence and a review, and write the next action."
     command: "Not yet defined — record the exact command or session reference the human authorizes."

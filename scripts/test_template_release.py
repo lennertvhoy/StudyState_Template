@@ -70,11 +70,11 @@ def test_sync_changes_only_the_block() -> None:
 def test_version_without_changelog_or_marker_is_caught() -> None:
     with testkit.tempdir("studystate-release-") as tmp:
         copy = testkit.copy_template(Path(tmp))
-        version = copy / own.VERSION_PATH
-        version.write_text(re.sub(r'^template_version: ".*"$', 'template_version: "9.9.9"', version.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8", newline="\n")
+        current = own.template_version(copy)
+        testkit.set_template_version(copy, "9.9.9")
         result = release(copy, "check")
         assert result.returncode == 1
-        assert "release 0." in result.stdout and "template_version is 9.9.9" in result.stdout
+        assert f"release {current}" in result.stdout and "template_version is 9.9.9" in result.stdout
         assert "no '## 9.9.9' entry" in result.stdout
 
 
@@ -87,12 +87,33 @@ def test_missing_instance_scaffold_is_caught() -> None:
 
 
 def test_a_new_instance_gets_instance_files_and_no_maintenance_files() -> None:
+    template_state = testkit.load_yaml(ROOT / "STATE.yaml")
+    current_slice_id = template_state["current_slice"]["id"]
+    assert current_slice_id and current_slice_id != "bootstrap-001", current_slice_id
+    template_evidence_dirs = [
+        f"evidence/{p.name}"
+        for p in sorted((ROOT / "evidence").iterdir())
+        if p.is_dir()
+    ]
+    assert f"evidence/{current_slice_id}" in template_evidence_dirs, template_evidence_dirs
+
     with testkit.tempdir("studystate-release-") as tmp:
         inst = testkit.make_learner_instance(Path(tmp))
-        for rel in ("CHANGELOG.md", "core", "docs/adr", "scripts/update_instance.py", "scripts/template_release.py", "evidence/template-hardening-001"):
+        for rel in (
+            "CHANGELOG.md",
+            "core",
+            "docs/adr",
+            "scripts/update_instance.py",
+            "scripts/template_release.py",
+            *template_evidence_dirs,
+        ):
             assert not (inst / rel).exists(), f"{rel} is template-only and must not reach an instance"
         assert "StudyState Template" not in (inst / "PROJECT.md").read_text(encoding="utf-8")
-        assert "template-hardening" not in (inst / "STATE.yaml").read_text(encoding="utf-8")
+        inst_state_text = (inst / "STATE.yaml").read_text(encoding="utf-8")
+        assert "template-hardening" not in inst_state_text
+        assert current_slice_id not in inst_state_text, (
+            f"template current slice {current_slice_id!r} leaked into cast instance STATE.yaml"
+        )
         assert (inst / "evidence" / "bootstrap-001" / "summary.md").is_file()
         assert (inst / "scripts" / "projectstate_gate.py").is_file(), "an instance carries its own gate"
         agents = (inst / "AGENTS.md").read_text(encoding="utf-8")
@@ -107,7 +128,7 @@ def test_a_new_instance_gate_is_honest_and_the_validator_is_green() -> None:
         gate = testkit.script("projectstate_gate.py", cwd=inst, check=False)
         assert gate.returncode == 1, "a scaffold cannot honestly be validated"
         assert "WARN" not in gate.stdout, "a fresh instance starts without size warnings: " + gate.stdout
-        assert testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0
+        assert testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0
 
 
 def test_an_instances_own_suite_and_ci_are_green_and_self_contained() -> None:
@@ -169,16 +190,16 @@ def test_a_fork_or_template_copy_under_another_name_can_cast_instances() -> None
     with testkit.tempdir("studystate-release-") as tmp:
         copy = testkit.copy_template(Path(tmp), "my-study-template")
         testkit.git(copy, "remote", "set-url", "origin", "https://github.com/someone/my-study.git")
-        check = testkit.script("check_studydd.py", cwd=copy, check=False)
+        check = testkit.script("check_studystate.py", cwd=copy, check=False)
         assert check.returncode == 0, check.stdout + check.stderr
         assert "fine for a fork" in check.stdout, "the validator explains instead of failing"
 
         inst = testkit.make_learner_instance(Path(tmp), template=copy)
-        assert testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0
+        assert testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0
 
         # The safeguard that matters is kept: an instance must never point at the template remote.
         testkit.git(inst, "remote", "set-url", "origin", "https://github.com/lennertvhoy/StudyState_Template.git")
-        wrong = testkit.script("check_studydd.py", cwd=inst, check=False)
+        wrong = testkit.script("check_studystate.py", cwd=inst, check=False)
         assert wrong.returncode == 1 and "cannot use the StudyState_Template remote" in wrong.stdout
 
 
@@ -189,7 +210,7 @@ def test_an_instance_can_be_cast_without_a_remote() -> None:
         result = testkit.script("create_instance.py", "--target", str(target), cwd=ROOT, check=False)
         assert result.returncode == 0, result.stdout + result.stderr
         assert testkit.run(["git", "remote"], cwd=target).stdout.strip() == ""
-        assert testkit.script("check_studydd.py", cwd=target, check=False).returncode == 0
+        assert testkit.script("check_studystate.py", cwd=target, check=False).returncode == 0
 
 
 def test_creating_inside_the_template_is_refused() -> None:
@@ -201,6 +222,52 @@ def test_creating_inside_the_template_is_refused() -> None:
         )
         assert result.returncode == 1 and "outside the template checkout" in result.stdout
         assert not (copy / "nested").exists()
+
+
+def test_untracked_legacy_cache_dir_passes_release_check_but_tracked_fails() -> None:
+    """Stale untracked .studydd/ runtime caches do not fail release check; tracked ones still do."""
+    with testkit.tempdir("studystate-release-") as tmp:
+        copy = testkit.copy_template(Path(tmp))
+        legacy_dir = copy / ".studydd"
+        legacy_dir.mkdir(parents=True, exist_ok=True)
+        (legacy_dir / "context_pack.md").write_text("# stale cache\n", encoding="utf-8", newline="\n")
+        (legacy_dir / "state_cache.json").write_text("{}\n", encoding="utf-8", newline="\n")
+
+        ok = release(copy, "check")
+        assert ok.returncode == 0, ok.stdout + ok.stderr
+
+        tracked_legacy = legacy_dir / "tracked.txt"
+        tracked_legacy.write_text("tracked\n", encoding="utf-8", newline="\n")
+        testkit.git(copy, "add", "-f", ".studydd/tracked.txt")
+        bad = release(copy, "check")
+        assert bad.returncode == 1 and ".studydd/tracked.txt" in bad.stdout
+
+
+def test_untracked_legacy_cache_dir_does_not_block_instance_creation() -> None:
+    """create_instance.py shares template_ownership.template_files() SKIP_DIRS filtering natively."""
+    with testkit.tempdir("studystate-release-") as tmp:
+        copy = testkit.copy_template(Path(tmp))
+        legacy_dir = copy / ".studydd"
+        legacy_dir.mkdir(parents=True, exist_ok=True)
+        (legacy_dir / "context_pack.md").write_text("# stale cache\n", encoding="utf-8", newline="\n")
+
+        target = Path(tmp) / "Study_FromCachedTemplate"
+        created = testkit.script(
+            "create_instance.py", "--target", str(target), "--remote", "https://example.invalid/cached.git",
+            cwd=copy, check=False,
+        )
+        assert created.returncode == 0, created.stdout + created.stderr
+        assert not (target / ".studydd").exists(), "stale untracked .studydd cache must never be copied"
+
+        tracked_legacy = legacy_dir / "tracked.txt"
+        tracked_legacy.write_text("tracked\n", encoding="utf-8", newline="\n")
+        testkit.git(copy, "add", "-f", ".studydd/tracked.txt")
+        blocked = testkit.script(
+            "create_instance.py", "--target", str(Path(tmp) / "Study_Blocked"),
+            "--remote", "https://example.invalid/blocked.git",
+            cwd=copy, check=False,
+        )
+        assert blocked.returncode == 1 and ".studydd/tracked.txt" in blocked.stdout
 
 
 def main() -> int:

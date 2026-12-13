@@ -19,11 +19,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
 from state_io import load_yaml, save_yaml
+import studystate_paths as sp
+from writer_lock import WriterLockError, writer_lock
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_STATE_PATH = ROOT / "sources" / "SOURCE_STATE.yaml"
-MODE_PATH = ROOT / "state" / "STUDYDD_MODE.yaml"
+MODE_PATH = sp.resolve_mode_path(ROOT)
 
 SOURCE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
@@ -302,7 +308,7 @@ def record_source_check(
 
     root = Path(repo_root).resolve() if repo_root else ROOT
     source_state_path = root / "sources" / "SOURCE_STATE.yaml"
-    mode_path = root / "state" / "STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(root)
 
     args = SourceCheckArgs(
         source_id=source_id,
@@ -347,31 +353,40 @@ def record_source_check(
         )
         return 2
 
-    state = normalize_source_state(load_yaml(source_state_path))
-    existing = find_source(state, source_id)
+    try:
+        with writer_lock(
+            root,
+            owner="script:record_source_check.py",
+            purpose=f"record_source_check:{source_id}",
+        ):
+            state = normalize_source_state(load_yaml(source_state_path))
+            existing = find_source(state, source_id)
 
-    resolved_target_id, error = resolve_target_id(existing, target_id)
-    if error:
-        print(f"Error: {error}.")
-        if existing is not None:
-            return 1
-        return 3
+            resolved_target_id, error = resolve_target_id(existing, target_id)
+            if error:
+                print(f"Error: {error}.")
+                if existing is not None:
+                    return 1
+                return 3
 
-    source = build_source_entry(source_id, resolved_target_id, args, existing)
+            source = build_source_entry(source_id, resolved_target_id, args, existing)
 
-    if existing is None:
-        state["sources"].append(source)
-    else:
-        for idx, s in enumerate(state["sources"]):
-            if isinstance(s, dict) and s.get("id") == source_id:
-                state["sources"][idx] = source
-                break
+            if existing is None:
+                state["sources"].append(source)
+            else:
+                for idx, s in enumerate(state["sources"]):
+                    if isinstance(s, dict) and s.get("id") == source_id:
+                        state["sources"][idx] = source
+                        break
 
-    metadata = state.setdefault("metadata", {})
-    metadata["last_updated"] = now_iso()
-    metadata["updated_by"] = "record_source_check.py"
+            metadata = state.setdefault("metadata", {})
+            metadata["last_updated"] = now_iso()
+            metadata["updated_by"] = "record_source_check.py"
 
-    save_yaml(source_state_path, state)
+            save_yaml(source_state_path, state)
+    except WriterLockError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return exc.exit_code
 
     print(f"Recorded source check for {source_id}")
     print(f"  outcome: {outcome}")

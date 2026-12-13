@@ -6,6 +6,8 @@ public_safe: true
 
 # StudyState mode lifecycle
 #
+# Canonical mode marker (see docs/naming-and-compatibility.md).
+#
 # Allowed values:
 #   - template          : reusable public mold. Must remain generic and public-safe.
 #   - bootstrap         : newly cloned/reinitialized instance that is not

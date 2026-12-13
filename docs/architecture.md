@@ -49,15 +49,20 @@ Every script runs as `python3 scripts/<name>.py` and prints its flags with `--he
 
 **Health and context**
 
-- `check_studydd.py` is the repository health and educational-drift validator.
+- `studystate_paths.py` is the stdlib-only canonical identifier and layout resolver
+  (`canonical`, plus read-only `dual`/`legacy` detection) shared by the validators and lifecycle scripts.
+- `check_studystate.py` is the repository health and educational-drift validator.
 - `agent_preflight.py` gives a quick orientation; `agent_consistency_check.py` and
   `agent_evidence_check.py` cross-check state files and evidence references.
 - `compact_state.py` turns the append-only logs into summaries and indexes;
-  `build_context_pack.py` builds `.studydd/context_pack.md` for a task.
+  `build_context_pack.py` builds `.studystate/context_pack.md` for a task.
 - `validate_touched_state.py` is the fast-path check for the IDs one turn touched;
   `plan_state_update.py` prints the files an operation is expected to touch.
-- `check_environment.py` and `setup_studydd.py` check and prepare a machine; setup
-  installs nothing without explicit consent.
+- `writer_lock.py` enforces the single-writer lock (`.studystate/writer.lock`, stdlib only)
+  for session leases (`acquire`, `status`, `renew`, `release`, `break-stale`) and
+  automatic per-script write exclusion (`protocols/SINGLE_WRITER_POLICY.md`).
+- `check_environment.py` and `setup_studystate.py` check and
+  prepare a machine; setup installs nothing without explicit consent.
 
 **Choosing and recording**
 
@@ -65,7 +70,7 @@ Every script runs as `python3 scripts/<name>.py` and prints its flags with `--he
 - `plan_learning_activity.py` and `next_activity_decision.py` choose the next activity;
   they share one decision function, so the context pack and the planner agree.
 - `schedule_review.py` creates a review, or records a review result with `--review-id`;
-  `review_state.py` holds the interval rules.
+  `review_state.py` implements the FSRS-5 spaced-repetition scheduler.
 - `check_source_freshness.py` evaluates freshness; `record_source_check.py` records a
   completed check.
 - `record_activity_result.py` records work done outside the chat, including a source check.
@@ -77,15 +82,22 @@ Every script runs as `python3 scripts/<name>.py` and prints its flags with `--he
 **Instances and privacy**
 
 - `create_instance.py` casts a learner instance from the template.
+- `init_learner.py` initializes a cast instance in one command (learner, first target, first skill, mode).
+- `migrate_identifiers.py` transitions an instance between `legacy` (`STUDYDD_*`), `dual`, and `canonical` (`STUDYSTATE_*`) identifier layouts, with `--rollback`.
 - `update_instance.py` brings an instance up to the template's release (template only).
 - `agent_privacy_check.py` is a practical privacy scan to run before pushing an instance.
 - `run_demo_replay.py` is the public demo of one full learning loop with fake data.
 
 **Template maintenance (template only)**
 
+- `convert_legacy_agents.py` converts a pre-0.12.0 instance's `AGENTS.md` to the `studystate:managed` block while preserving ProjectState blocks and local rules.
 - `template_release.py` checks and syncs the contract block, ownership, version, and changelog.
+- `check_phase2_readiness.py` reports whether the legacy `studydd` aliases can be retired: StatePort's
+  dual-read changes and the migration of active learner instances, one probe per precondition
+  (`core/PHASE2_RETIREMENT.md`).
 - `template_ownership.py` (shipped) is the ownership and lock library.
 - `projectstate_gate.py` is the vendored ProjectState gate; update it with ProjectState's own tool.
+- `projectstate_verify.py` is the vendored ProjectState journey runner (`--run` records the journey into `STATE.yaml`); update it with `projectstate_update.py`.
 
 **Tests**
 
@@ -96,14 +108,14 @@ Every script runs as `python3 scripts/<name>.py` and prints its flags with `--he
 ## Generated files
 
 Safe to regenerate, never hand-edited with learner data:
-`.studydd/context_pack.md`, `.studydd/state_cache.json` (gitignored),
+`.studystate/context_pack.md`, `.studystate/state_cache.json`, `.studystate/writer.lock` (all gitignored),
 `state/CURRENT_CONTEXT.md`, `state/EVIDENCE_INDEX.yaml`, `sessions/SESSION_SUMMARIES.md`,
 and `state/TEMPLATE_LOCK.json` (written by `create_instance.py` and `update_instance.py`).
 
 ## Lifecycle references
 
-- **Naming and compatibility**: `docs/naming-and-compatibility.md`. Public name is StudyState;
-  machine identifiers keep their legacy `studydd` spellings until a versioned migration.
+- **Naming and compatibility**: `docs/naming-and-compatibility.md`. Canonical `studystate`
+  machine identifiers (Phase 2 complete in 0.15.0) with read-only legacy migration support.
 - **StatePort integration**: `docs/stateport-integration.md`. Which contracts must stay stable.
 - **Create an instance**: `python3 scripts/create_instance.py`, or `protocols/INSTANTIATE_TEMPLATE.md`.
 - **Update an instance**: `docs/UPGRADING.md` and `protocols/UPGRADE_INSTANCE_FROM_TEMPLATE.md`.

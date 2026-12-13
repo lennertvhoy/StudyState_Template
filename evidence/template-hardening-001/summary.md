@@ -87,3 +87,16 @@ Measured before and after (the commit before this slice, `3bf1048`, against the 
 - The interval rule is a simple map, not FSRS or SM-2. The new scheduler paths have synthetic tests, not a
   real learner's data.
 - Human acceptance is pending. `PROJECT.md` is an agent draft.
+
+## Owner decision
+
+- Decision: accepted
+- Date: 2026-11-11
+- Owner words: "u make the choices cont"
+- Recorded by: scripts/projectstate_decide.py
+- Note: the owner did not review this slice himself. On 2026-11-11 the coordinating agent listed the pending
+  decisions and the owner answered with the words above, delegating the choice.
+  The agent chose accept: the recorded journey was re-run by a tool in a clone of the committed HEAD on 2026-11-10 and
+  passed (receipt: ~/.local/state/projectstate/journeys/StudyState_Template/template-hardening-001.json), and the only
+  commit after validation is a merge with an identical tree. Not checked: remote CI, the +400 days run, and whether the
+  loop is good for a real learner. Undo: revert the commit that added this record.

@@ -32,7 +32,7 @@ def build_instance() -> Path:
         print("Error: PyYAML is required.")
         sys.exit(1)
 
-    tmp = tempfile.mkdtemp(prefix="studydd-context-")
+    tmp = tempfile.mkdtemp(prefix="studystate-context-")
     target = Path(tmp) / "Study_Context"
     remote = "https://github.com/example/Study_Context.git"
 
@@ -46,7 +46,7 @@ def build_instance() -> Path:
         print(result.stderr)
         sys.exit(1)
 
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
+    mode_path = target / "state" / "STUDYSTATE_MODE.yaml"
     mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
     mode_data["mode"] = "learner_instance"
     mode_data["personalized"] = True
@@ -145,7 +145,7 @@ def build_stale_source_instance() -> Path:
         print("Error: PyYAML is required.")
         sys.exit(1)
 
-    tmp = tempfile.mkdtemp(prefix="studydd-stale-source-")
+    tmp = tempfile.mkdtemp(prefix="studystate-stale-source-")
     target = Path(tmp) / "Study_StaleSource"
     remote = "https://github.com/example/Study_StaleSource.git"
 
@@ -159,7 +159,7 @@ def build_stale_source_instance() -> Path:
         print(result.stderr)
         sys.exit(1)
 
-    mode_path = target / "state" / "STUDYDD_MODE.yaml"
+    mode_path = target / "state" / "STUDYSTATE_MODE.yaml"
     mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
     mode_data["mode"] = "learner_instance"
     mode_data["personalized"] = True
@@ -215,7 +215,7 @@ def context_pack_text(target: Path, task: str) -> str:
     if result.returncode != 0:
         print(result.stderr)
         raise subprocess.CalledProcessError(result.returncode, ["scripts/build_context_pack.py"])
-    return (target / ".studydd" / "context_pack.md").read_text(encoding="utf-8")
+    return (target / ".studystate" / "context_pack.md").read_text(encoding="utf-8")
 
 
 def test_context_pack_includes_source_freshness_status() -> None:
@@ -229,7 +229,7 @@ def test_context_pack_includes_source_freshness_status() -> None:
 def test_context_pack_stays_generic_in_template_mode_no_active_target() -> None:
     print("\nTest: template mode context pack stays generic with no active target")
     run([sys.executable, "scripts/build_context_pack.py", "--task", "start_session"], ROOT)
-    text = (ROOT / ".studydd" / "context_pack.md").read_text(encoding="utf-8")
+    text = (ROOT / ".studystate" / "context_pack.md").read_text(encoding="utf-8")
     assert "- **Mode:** template" in text
     assert "- **Target ID:** none" in text
     assert "Source freshness:" in text
@@ -305,10 +305,10 @@ def main() -> int:
     print("\nTest: context pack is gitignored")
     gitignore = target / ".gitignore"
     assert gitignore.is_file()
-    assert ".studydd/" in gitignore.read_text(encoding="utf-8")
+    assert ".studystate/" in gitignore.read_text(encoding="utf-8")
 
     print("\nRunning validator")
-    val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+    val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
     print(val.stdout)
     if val.returncode != 0:
         print(val.stderr)

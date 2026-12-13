@@ -13,13 +13,20 @@ Install PyYAML for full validation:
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from check_source_freshness import classify_source
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from check_source_freshness import classify_source  # noqa: E402
+import studystate_paths as sp  # noqa: E402
+from writer_lock import inspect_lock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,7 +51,7 @@ REQUIRED_DOC_FILES = [
     "docs/how-to-use-with-kimi-code.md",
     "docs/how-to-use-with-claude-code.md",
     "docs/how-to-use-with-cursor.md",
-    "docs/studydd-principles.md",
+    "docs/studystate-principles.md",
     "docs/inspect-and-override-state.md",
     "docs/question-bank-schema.md",
     "docs/demo-walkthrough.md",
@@ -57,8 +64,6 @@ REQUIRED_DOC_FILES = [
 ]
 
 REQUIRED_STATE_FILES = [
-    "state/STUDYDD_MODE.yaml",
-    "state/STUDYDD_TEMPLATE_VERSION.yaml",
     "state/STUDY_STATUS.md",
     "state/STUDY_STATE.yaml",
     "state/STUDY_BACKLOG.md",
@@ -158,7 +163,9 @@ REQUIRED_PROMPT_FILES = [
 ]
 
 REQUIRED_SCRIPT_FILES = [
-    "scripts/check_studydd.py",
+    "scripts/studystate_paths.py",
+    "scripts/check_studystate.py",
+    "scripts/migrate_identifiers.py",
     "scripts/agent_preflight.py",
     "scripts/agent_consistency_check.py",
     "scripts/agent_evidence_check.py",
@@ -187,7 +194,7 @@ REQUIRED_SCRIPT_FILES = [
     "scripts/analyze_voice_note.py",
     "scripts/analyze_presentation_rehearsal.py",
     "scripts/check_environment.py",
-    "scripts/setup_studydd.py",
+    "scripts/setup_studystate.py",
 ]
 
 REQUIRED_AI103_EXAMPLE_FILES = [
@@ -253,8 +260,6 @@ REQUIRED_FILES = (
 )
 
 YAML_FILES = [
-    "state/STUDYDD_MODE.yaml",
-    "state/STUDYDD_TEMPLATE_VERSION.yaml",
     "state/STUDY_STATE.yaml",
     "state/SKILL_MAP.yaml",
     "state/STATE_MANIFEST.yaml",
@@ -344,6 +349,26 @@ def check_files() -> list[str]:
         path = ROOT / rel
         if not path.is_file():
             errors.append(f"Missing required file: {rel}")
+    for rel in (*sp.MODE_PATHS, *sp.VERSION_PATHS):
+        marker_path = ROOT / rel
+        if marker_path.is_symlink():
+            errors.append(
+                f"Marker file must be a regular file, not a symlink: {rel}"
+            )
+    if not sp.present_mode_paths(ROOT):
+        errors.append(
+            f"Missing required mode file: {sp.CANONICAL_MODE_PATH} (or legacy {sp.LEGACY_MODE_PATH})"
+        )
+    if not sp.present_version_paths(ROOT):
+        errors.append(
+            f"Missing required version file: {sp.CANONICAL_VERSION_PATH} (or legacy {sp.LEGACY_VERSION_PATH})"
+        )
+    layout = sp.detect_layout(ROOT)
+    if layout == "mixed":
+        errors.append(
+            "Incomplete machine-identifier migration: canonical and legacy mode/version markers are mixed. "
+            "Run `python3 scripts/migrate_identifiers.py --target . --apply` (or `--rollback --apply`) to repair."
+        )
     return errors
 
 
@@ -371,7 +396,8 @@ def check_yaml() -> list[str]:
         print("      Install with: pip install pyyaml")
         return errors
 
-    for rel in YAML_FILES:
+    marker_yamls = [p.relative_to(ROOT).as_posix() for p in sp.present_mode_paths(ROOT) + sp.present_version_paths(ROOT)]
+    for rel in marker_yamls + YAML_FILES:
         path = ROOT / rel
         if not path.is_file():
             errors.append(f"Missing YAML file: {rel}")
@@ -451,18 +477,37 @@ def check_mode(yaml: object, warnings: list[str]) -> list[str]:
     if yaml is None:
         return errors
 
-    mode_path = ROOT / "state/STUDYDD_MODE.yaml"
-    try:
-        mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
-    except Exception as exc:
-        errors.append(f"Could not read state/STUDYDD_MODE.yaml: {exc}")
+    mode_paths = sp.present_mode_paths(ROOT)
+    if not mode_paths:
+        errors.append(
+            f"Missing mode marker: expected {sp.CANONICAL_MODE_PATH} (or legacy {sp.LEGACY_MODE_PATH})"
+        )
         return errors
 
+    loaded_modes: list[tuple[str, dict]] = []
+    for path in mode_paths:
+        rel = path.relative_to(ROOT).as_posix()
+        try:
+            loaded_modes.append((rel, yaml.safe_load(path.read_text(encoding="utf-8")) or {}))
+        except Exception as exc:
+            errors.append(f"Could not read {rel}: {exc}")
+            return errors
+
+    if len(loaded_modes) == 2:
+        drift = sp.check_mode_pair_consistency(loaded_modes[0][1], loaded_modes[1][1])
+        if drift:
+            errors.extend(drift)
+            errors.append(
+                "Reconcile state/STUDYSTATE_MODE.yaml and state/STUDYDD_MODE.yaml so both match."
+            )
+            return errors
+
+    mode_rel, mode_data = loaded_modes[0]
     mode = mode_data.get("mode")
     allowed_modes = ("template", "bootstrap", "learner_instance")
     if mode not in allowed_modes:
         errors.append(
-            f"state/STUDYDD_MODE.yaml mode must be one of {allowed_modes}, got {mode!r}"
+            f"{mode_rel} mode must be one of {allowed_modes}, got {mode!r}"
         )
         return errors
 
@@ -815,17 +860,35 @@ def check_template_version(yaml: object, warnings: list[str]) -> list[str]:
     if yaml is None:
         return errors
 
-    version_path = ROOT / "state/STUDYDD_TEMPLATE_VERSION.yaml"
-    try:
-        data = yaml.safe_load(version_path.read_text(encoding="utf-8")) or {}
-    except Exception as exc:
-        errors.append(f"Could not read state/STUDYDD_TEMPLATE_VERSION.yaml: {exc}")
+    version_paths = sp.present_version_paths(ROOT)
+    if not version_paths:
+        errors.append(
+            f"Missing template version file: expected {sp.CANONICAL_VERSION_PATH} (or legacy {sp.LEGACY_VERSION_PATH})"
+        )
         return errors
 
-    if "template_version" not in data:
-        errors.append("state/STUDYDD_TEMPLATE_VERSION.yaml missing 'template_version'")
+    loaded_versions: list[tuple[str, dict]] = []
+    for path in version_paths:
+        rel = path.relative_to(ROOT).as_posix()
+        try:
+            loaded_versions.append((rel, yaml.safe_load(path.read_text(encoding="utf-8")) or {}))
+        except Exception as exc:
+            errors.append(f"Could not read {rel}: {exc}")
+            return errors
 
-    mode_path = ROOT / "state/STUDYDD_MODE.yaml"
+    if len(loaded_versions) == 2:
+        drift = sp.check_version_pair_consistency(loaded_versions[0][1], loaded_versions[1][1])
+        if drift:
+            errors.extend(drift)
+            errors.append(
+                "Reconcile state/STUDYSTATE_TEMPLATE_VERSION.yaml and state/STUDYDD_TEMPLATE_VERSION.yaml so both match."
+            )
+
+    version_rel, data = loaded_versions[0]
+    if "template_version" not in data:
+        errors.append(f"{version_rel} missing 'template_version'")
+
+    mode_path = sp.resolve_mode_path(ROOT)
     try:
         mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
     except Exception:
@@ -1088,7 +1151,7 @@ def check_review_state(yaml: object, warnings: list[str]) -> list[str]:
     if yaml is None:
         return errors
 
-    mode_path = ROOT / "state/STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(ROOT)
     try:
         mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
     except Exception:
@@ -1141,6 +1204,30 @@ def check_review_state(yaml: object, warnings: list[str]) -> list[str]:
             errors.append(
                 f"Review '{rid}' must have a non-negative interval_days value (0 means due the same day)"
             )
+
+        stability = item.get("stability")
+        if stability is not None:
+            if (
+                isinstance(stability, bool)
+                or not isinstance(stability, (int, float))
+                or not math.isfinite(float(stability))
+                or float(stability) <= 0
+            ):
+                errors.append(
+                    f"Review '{rid}' stability must be null or a positive finite number, got {stability!r}"
+                )
+
+        difficulty = item.get("difficulty")
+        if difficulty is not None:
+            if (
+                isinstance(difficulty, bool)
+                or not isinstance(difficulty, (int, float))
+                or not math.isfinite(float(difficulty))
+                or not (1.0 <= float(difficulty) <= 10.0)
+            ):
+                errors.append(
+                    f"Review '{rid}' difficulty must be null or a number in [1.0, 10.0], got {difficulty!r}"
+                )
 
         skill_id = item.get("skill_id")
         if skill_id and skill_id not in skill_ids:
@@ -1207,7 +1294,7 @@ def check_activity_state(yaml: object) -> list[str]:
             )
 
     # In template mode, activity state must stay generic/empty.
-    mode_path = ROOT / "state" / "STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(ROOT)
     try:
         mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
     except Exception:
@@ -1357,7 +1444,14 @@ def check_state_manifest(yaml: object) -> list[str]:
             errors.append(f"state/STATE_MANIFEST.yaml '{rel}' is protected but role is not canonical")
         rel_path = ROOT / rel
         if meta.get("load_default") and not rel_path.is_file():
-            errors.append(f"state/STATE_MANIFEST.yaml '{rel}' is load_default but missing")
+            paired = meta.get("legacy_alias") or meta.get("canonical_path")
+            if paired is None:
+                paired = {
+                    sp.CANONICAL_MODE_PATH: sp.LEGACY_MODE_PATH,
+                    sp.CANONICAL_VERSION_PATH: sp.LEGACY_VERSION_PATH,
+                }.get(rel)
+            if not (isinstance(paired, str) and (ROOT / paired).is_file()):
+                errors.append(f"state/STATE_MANIFEST.yaml '{rel}' is load_default but missing")
         boundary = meta.get("boundary")
         if boundary not in BOUNDARY_VALUES:
             errors.append(
@@ -1387,7 +1481,7 @@ def check_template_boundary(yaml: object) -> list[str]:
     if yaml is None:
         return errors
 
-    mode_path = ROOT / "state" / "STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(ROOT)
     mode_data = _load_yaml(mode_path, yaml)
     if mode_data.get("mode") != "template":
         return errors
@@ -1454,16 +1548,27 @@ def check_template_boundary(yaml: object) -> list[str]:
     return errors
 
 
-def check_context_pack_gitignored() -> list[str]:
+def check_context_pack_gitignored(warnings: list[str] | None = None) -> list[str]:
     errors: list[str] = []
     gitignore = ROOT / ".gitignore"
     if not gitignore.is_file():
-        errors.append("Missing .gitignore; .studydd/ must be ignored")
+        errors.append("Missing .gitignore; .studystate/ must be ignored")
         return errors
 
-    text = gitignore.read_text(encoding="utf-8")
-    if ".studydd/" not in text and ".studydd" not in text:
-        errors.append(".studydd/ is not ignored in .gitignore")
+    layout = sp.detect_layout(ROOT)
+    has_studystate = sp.gitignore_ignores(ROOT, sp.CANONICAL_RUNTIME_DIR)
+    has_studydd = sp.gitignore_ignores(ROOT, sp.LEGACY_RUNTIME_DIR)
+    if layout in ("dual", "canonical") or (ROOT / sp.CANONICAL_RUNTIME_DIR).exists():
+        if not has_studystate:
+            errors.append(".studystate/ is not ignored in .gitignore")
+    if layout in ("dual", "legacy") or (ROOT / sp.LEGACY_RUNTIME_DIR).exists():
+        if not has_studydd:
+            errors.append(".studydd/ is not ignored in .gitignore")
+    if layout == "legacy" and not has_studystate and warnings is not None:
+        warnings.append(
+            ".studystate/ is not yet in .gitignore (legacy layout). "
+            "Run `python3 scripts/migrate_identifiers.py --target . --apply` to adopt canonical identifiers."
+        )
     return errors
 
 
@@ -1471,12 +1576,16 @@ def check_state_cache_gitignored() -> list[str]:
     errors: list[str] = []
     gitignore = ROOT / ".gitignore"
     if not gitignore.is_file():
-        errors.append("Missing .gitignore; .studydd/state_cache.json must be ignored")
+        errors.append("Missing .gitignore; .studystate/state_cache.json must be ignored")
         return errors
 
-    text = gitignore.read_text(encoding="utf-8")
-    if ".studydd/state_cache.json" not in text and ".studydd/" not in text and ".studydd" not in text:
-        errors.append(".studydd/state_cache.json is not ignored in .gitignore")
+    layout = sp.detect_layout(ROOT)
+    if layout in ("dual", "canonical") or (ROOT / sp.CANONICAL_RUNTIME_DIR).exists():
+        if not sp.gitignore_ignores(ROOT, sp.CANONICAL_RUNTIME_DIR, sp.STATE_CACHE_FILENAME):
+            errors.append(".studystate/state_cache.json is not ignored in .gitignore")
+    if layout in ("dual", "legacy") or (ROOT / sp.LEGACY_RUNTIME_DIR).exists():
+        if not sp.gitignore_ignores(ROOT, sp.LEGACY_RUNTIME_DIR, sp.STATE_CACHE_FILENAME):
+            errors.append(".studydd/state_cache.json is not ignored in .gitignore")
     return errors
 
 
@@ -1598,8 +1707,8 @@ def check_study_skills(yaml: object, warnings: list[str]) -> list[str]:
         if not skill_file.is_file():
             errors.append(f"Missing study skill file: study_skills/{skill_id}/SKILL.md")
 
-    mode_path = ROOT / "state" / "STUDYDD_MODE.yaml"
-    mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
+    mode_path = sp.resolve_mode_path(ROOT)
+    mode_data = _load_yaml(mode_path, yaml)
     mode = mode_data.get("mode")
 
     if mode in ("bootstrap", "learner_instance"):
@@ -1762,7 +1871,7 @@ def check_learner_profile(yaml: object) -> list[str]:
     if yaml is None:
         return errors
 
-    mode_path = ROOT / "state" / "STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(ROOT)
     mode_data = _load_yaml(mode_path, yaml)
     mode = mode_data.get("mode")
 
@@ -1815,7 +1924,7 @@ def check_volatile_target_freshness(
     if yaml is None:
         return errors
 
-    mode_path = ROOT / "state" / "STUDYDD_MODE.yaml"
+    mode_path = sp.resolve_mode_path(ROOT)
     mode_data = _load_yaml(mode_path, yaml)
     mode = mode_data.get("mode")
 
@@ -2034,6 +2143,66 @@ def check_stale_practice_overrides(yaml: object) -> list[str]:
     return errors
 
 
+def check_writer_lock(warnings: list[str], now: datetime | None = None) -> list[str]:
+    """Warn if a stale or corrupt .studystate/writer.lock is present (active locks are normal)."""
+    status = inspect_lock(ROOT, now=now)
+    if status.state == "stale":
+        owner = (status.record or {}).get("owner", "<unknown>")
+        reason = status.stale_reason or "stale"
+        warnings.append(
+            f"Stale writer lock at .studystate/writer.lock ({reason}; owner '{owner}'). "
+            "Inspect `git status --short` and run `python3 scripts/writer_lock.py break-stale` before writing."
+        )
+    return []
+
+
+WARN_AGENTS_MAX_LINES = 300
+WARN_AGENTS_MAX_BYTES = 16 * 1024
+WARN_PROJECT_MAX_BYTES = 15 * 1024
+WARN_STATE_MAX_BYTES = 16 * 1024
+
+
+def check_instruction_and_state_bloat(warnings: list[str], root: Path | None = None) -> None:
+    """Warn when AGENTS.md, PROJECT.md, or core state files grow past startup-context budgets (IDEA-68)."""
+    base = root or ROOT
+    agents = base / "AGENTS.md"
+    if agents.is_file() and not agents.is_symlink():
+        try:
+            raw = agents.read_bytes()
+        except OSError:
+            raw = b""
+        lines = raw.count(b"\n") + (1 if raw and not raw.endswith(b"\n") else 0)
+        size = len(raw)
+        if lines > WARN_AGENTS_MAX_LINES or size > WARN_AGENTS_MAX_BYTES:
+            warnings.append(
+                f"AGENTS.md is bloated ({lines} lines, {size} bytes; budgets: "
+                f"{WARN_AGENTS_MAX_LINES} lines / {WARN_AGENTS_MAX_BYTES} bytes) — archive dated notes to docs/history/"
+            )
+
+    project = base / "PROJECT.md"
+    if project.is_file() and not project.is_symlink():
+        try:
+            size = project.stat().st_size
+        except OSError:
+            size = 0
+        if size > WARN_PROJECT_MAX_BYTES:
+            warnings.append(
+                f"PROJECT.md is bloated ({size} bytes; budget: {WARN_PROJECT_MAX_BYTES} bytes)"
+            )
+
+    for rel in ("STATE.yaml", "state/STUDY_STATE.yaml"):
+        sf = base / rel
+        if sf.is_file() and not sf.is_symlink():
+            try:
+                size = sf.stat().st_size
+            except OSError:
+                size = 0
+            if size > WARN_STATE_MAX_BYTES:
+                warnings.append(
+                    f"{rel} is bloated ({size} bytes; budget: {WARN_STATE_MAX_BYTES} bytes) — run compact_state.py"
+                )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="StudyState repo health and educational-drift validator."
@@ -2073,6 +2242,8 @@ def main(argv: list[str] | None = None) -> int:
     errors.extend(check_option_position_randomization())
 
     warnings: list[str] = []
+    check_instruction_and_state_bloat(warnings)
+    errors.extend(check_writer_lock(warnings, now=now_override))
 
     try:
         import yaml
@@ -2098,7 +2269,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_activity_log())
         errors.extend(check_activity_state_target_skill(yaml))
         errors.extend(check_state_manifest(yaml))
-        errors.extend(check_context_pack_gitignored())
+        errors.extend(check_context_pack_gitignored(warnings))
         errors.extend(check_state_cache_gitignored())
         errors.extend(check_evidence_index(yaml))
         errors.extend(check_session_summaries())

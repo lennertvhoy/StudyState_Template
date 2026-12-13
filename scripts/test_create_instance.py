@@ -31,7 +31,7 @@ def main() -> int:
         print("Error: PyYAML is required.")
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="studydd-create-instance-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studystate-create-instance-") as tmp:
         target = Path(tmp) / "Study_CreateInstanceSmoke"
         remote = "https://github.com/example/Study_CreateInstanceSmoke.git"
 
@@ -46,21 +46,23 @@ def main() -> int:
             print("create_instance.py failed.")
             return 1
 
-        mode_path = target / "state" / "STUDYDD_MODE.yaml"
+        mode_path = target / "state" / "STUDYSTATE_MODE.yaml"
         mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8"))
         assert mode_data.get("mode") == "bootstrap", f"expected bootstrap, got {mode_data.get('mode')}"
+        assert not (target / "state" / "STUDYDD_MODE.yaml").exists(), "legacy STUDYDD_MODE.yaml must not be cast"
 
-        version_path = target / "state" / "STUDYDD_TEMPLATE_VERSION.yaml"
+        version_path = target / "state" / "STUDYSTATE_TEMPLATE_VERSION.yaml"
         version_data = yaml.safe_load(version_path.read_text(encoding="utf-8"))
         assert version_data.get("instance_created_from_template_version"), "missing origin version"
         assert version_data.get("last_template_upgrade_version"), "missing last upgrade version"
+        assert not (target / "state" / "STUDYDD_TEMPLATE_VERSION.yaml").exists(), "legacy version file must not be cast"
 
         remotes = run(["git", "remote", "-v"], target).stdout
         assert remote in remotes, f"remote not found: {remotes}"
 
         assert (target / ".git").is_dir(), ".git missing"
 
-        val = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+        val = run([sys.executable, "scripts/check_studystate.py"], target, check=False)
         print(val.stdout)
         if val.returncode != 0:
             print(val.stderr)

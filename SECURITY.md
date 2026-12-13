@@ -10,7 +10,7 @@ you have one, what you ran, what you expected, and what happened.
 
 ## What the template promises
 
-- **The template holds no learner data.** `scripts/check_studydd.py` fails if a learner file is
+- **The template holds no learner data.** `scripts/check_studystate.py` fails if a learner file is
   populated here, and a test scans every file for private paths.
 - **Your instance is yours.** `scripts/create_instance.py` copies files and starts a fresh Git history;
   it never contacts a network, installs software, or pushes. Nothing leaves your machine unless you push.

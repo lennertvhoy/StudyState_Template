@@ -17,19 +17,21 @@ This is a **session-boundary** operation: compaction and full validation are app
    - Confirm the remote matches `https://github.com/lennertvhoy/StudyState_Template.git` for template work.
    - For a forked learner copy, confirm the learner's remote.
 
-3. **Check worktree.**
+3. **Check worktree and writer lock.**
    - `git status --short`
    - If there are unexpected changes, report them before editing.
+   - `python3 scripts/writer_lock.py status`
+   - In a learner instance, acquire a session writer lease before writing state (`python3 scripts/writer_lock.py acquire --owner <agent-id> --purpose "StudyState session"`), and pass `STUDYSTATE_WRITER_TOKEN=<token>` to mutating scripts. If another active writer holds the lock, stop writing and follow `protocols/SINGLE_WRITER_POLICY.md`.
 
 4. **Run validator.**
-   - `python3 scripts/check_studydd.py`
+   - `python3 scripts/check_studystate.py`
    - Report pass/fail.
    - Fix validator failures before asking the first question.
 
 5. **Build and read the context pack (session boundary).**
    - Run `python3 scripts/compact_state.py --check-stale` and only run `python3 scripts/compact_state.py` if stale.
    - Run `python3 scripts/build_context_pack.py --task start_session`.
-   - Read `.studydd/context_pack.md`.
+   - Read `.studystate/context_pack.md`.
    - Load the active target's `study_skills/<id>/SKILL.md` or fall back to `study_skills/generic/SKILL.md`.
    - Open raw audit logs only if the context pack or validator says it is necessary.
    - See `protocols/STATE_LOADING_POLICY.md`.

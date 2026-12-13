@@ -6,7 +6,7 @@ Use this prompt when state files seem missing, contradictory, or out of sync.
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 4. Run `python3 scripts/agent_consistency_check.py`.
 5. Run `python3 scripts/agent_evidence_check.py`.
 

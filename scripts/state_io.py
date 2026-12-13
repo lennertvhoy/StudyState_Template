@@ -7,7 +7,10 @@ drops comments, so every script that rewrites a state file writes through
 
 from __future__ import annotations
 
+import os
+import stat
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -66,7 +69,7 @@ def _leading_comment_block(text: str) -> str:
 
 
 def save_yaml(path: Path, data: dict) -> None:
-    """Write ``data`` as YAML, keeping the file's leading comment block.
+    """Write ``data`` atomically as YAML, keeping the file's leading comment block.
 
     ``yaml.safe_dump`` drops comments; a state file's header is its in-place
     documentation, so it is carried across the rewrite.
@@ -74,7 +77,24 @@ def save_yaml(path: Path, data: dict) -> None:
     import yaml
 
     header = ""
+    mode: int | None = None
     if path.is_file():
         header = _leading_comment_block(path.read_text(encoding="utf-8"))
+        mode = stat.S_IMODE(path.stat().st_mode)
     body = yaml.safe_dump(data, sort_keys=False)
-    path.write_text(header + body, encoding="utf-8", newline="\n")
+    encoded = (header + body).replace("\r\n", "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encoded)
+        if mode is not None:
+            os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise

@@ -5,7 +5,7 @@ never copied into a learner instance. The contract for both is in `AGENTS.md`.
 
 ## What this repository is
 
-The public mold. `state/STUDYDD_MODE.yaml` says `mode: template`. A learner never
+The public mold. `state/STUDYSTATE_MODE.yaml` says `mode: template`. A learner never
 studies here; an agent casts a learner instance with `scripts/create_instance.py`
 and the instance lives on its own. Keep the repository generic and public-safe.
 
@@ -13,15 +13,17 @@ and the instance lives on its own. Keep the repository generic and public-safe.
 
 - **Public and generic.** No real learner, target, exam, evidence, or private data;
   no machine paths; no private repository names. `scripts/test_cross_platform_paths.py`
-  scans every file for paths, and `scripts/check_studydd.py` fails if an `instance`
+  scans every file for paths, and `scripts/check_studystate.py` fails if an `instance`
   boundary file is populated.
 - **Stable contract surfaces.** Consumers depend on the mode marker path and keys
-  (`state/STUDYDD_MODE.yaml`), the template-version file path and keys, the
-  documented script entry points, the `.studydd/` generated paths, the lifecycle
+  (`state/STUDYSTATE_MODE.yaml`), the template-version file path and keys
+  (`state/STUDYSTATE_TEMPLATE_VERSION.yaml`), the documented script entry points
+  (`scripts/*_studystate.py`), the `.studystate/` generated paths, the lifecycle
   mode values (`template`, `bootstrap`, `learner_instance`), and the question,
-  review, and evidence schema identifiers. Machine identifiers keep their legacy
-  `studydd` spellings. Changing one is a versioned migration with aliases and
-  upgrade tests (`docs/naming-and-compatibility.md`, `docs/stateport-integration.md`).
+  review, evidence, and compatibility-view (`studystate.compatibility-view/v1`)
+  schema identifiers (`docs/naming-and-compatibility.md`,
+  `docs/stateport-integration.md`). Changing a contract surface is a versioned
+  migration coordinated with StatePort.
 - **Ownership is declared.** `core/ownership.json` classifies every file as
   `managed` (replaced on update), `seeded` (copied once), `composite`, or
   `template_only`. A new file must be classified, or
@@ -47,7 +49,7 @@ python3 scripts/template_release.py check    # block, ownership, version, change
 
 Changing the block, a managed file, or a contract surface is a release:
 
-1. Bump `template_version` in `state/STUDYDD_TEMPLATE_VERSION.yaml`.
+1. Bump `template_version` in `state/STUDYSTATE_TEMPLATE_VERSION.yaml`.
 2. Add a `## <version>` entry to `CHANGELOG.md` that states the **instance action**:
    `none` (nothing to do), `mechanical` (`scripts/update_instance.py` does it), or
    `semantic` (a person merges it, as when an instance cast before 0.12.0 first

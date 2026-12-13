@@ -6,7 +6,7 @@ Git history, reinitializes Git, runs through bootstrap validation, simulates
 minimal learner initialization, switches to learner_instance mode, runs full
 validation, and then cleans up.
 
-Requires PyYAML (same as scripts/check_studydd.py).
+Requires PyYAML (same as scripts/check_studystate.py).
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def main() -> int:
         print("Install with: pip install pyyaml")
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="studydd-instantiate-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studystate-instantiate-") as tmp:
         instance = Path(tmp) / "StudyState_Instance"
 
         # 1. Copy the template into a fresh directory.
@@ -75,7 +75,7 @@ def main() -> int:
             return 1
 
         result = run(
-            ["git", "remote", "add", "origin", "https://github.com/lennertvhoy/Study_Lenny.git"],
+            ["git", "remote", "add", "origin", "https://github.com/example/Study_Me.git"],
             instance,
         )
         if result.returncode != 0:
@@ -84,17 +84,20 @@ def main() -> int:
 
         # 3. Switch to bootstrap mode.
         print("3. Switching to bootstrap mode")
-        mode_path = instance / "state" / "STUDYDD_MODE.yaml"
-        mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
-        mode_data["mode"] = "bootstrap"
-        mode_data.setdefault("template_origin", "https://github.com/lennertvhoy/StudyState_Template.git")
-        mode_data["personalized"] = False
-        mode_data["public_safe"] = "false_or_review_required"
-        mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
+        mode_paths = [
+            instance / "state" / "STUDYSTATE_MODE.yaml",
+        ]
+        for mode_path in mode_paths:
+            mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
+            mode_data["mode"] = "bootstrap"
+            mode_data.setdefault("template_origin", "https://github.com/lennertvhoy/StudyState_Template.git")
+            mode_data["personalized"] = False
+            mode_data["public_safe"] = "false_or_review_required"
+            mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
 
         # 4. Run bootstrap-safe validation.
         print("4. Running bootstrap validation")
-        result = run([sys.executable, "scripts/check_studydd.py"], instance)
+        result = run([sys.executable, "scripts/check_studystate.py"], instance)
         print(result.stdout)
         if result.returncode != 0:
             print(result.stderr)
@@ -124,32 +127,36 @@ def main() -> int:
 
         # 5b. Preserve template origin/version metadata.
         print("5b. Recording template origin metadata")
-        version_path = instance / "state" / "STUDYDD_TEMPLATE_VERSION.yaml"
-        version_data = yaml.safe_load(version_path.read_text(encoding="utf-8")) or {}
-        template_version = version_data.get("template_version", "unknown")
+        version_paths = [
+            instance / "state" / "STUDYSTATE_TEMPLATE_VERSION.yaml",
+        ]
         try:
             template_commit = (
                 run(["git", "rev-parse", "HEAD"], ROOT).stdout.strip()
             )
         except Exception:
             template_commit = ""
-        version_data["instance_created_from_template_version"] = template_version
-        version_data["instance_created_from_template_commit"] = template_commit
-        version_data["last_template_upgrade_version"] = template_version
-        version_data["last_template_upgrade_commit"] = template_commit
-        version_path.write_text(yaml.safe_dump(version_data, sort_keys=False), encoding="utf-8")
+        for version_path in version_paths:
+            version_data = yaml.safe_load(version_path.read_text(encoding="utf-8")) or {}
+            template_version = version_data.get("template_version", "unknown")
+            version_data["instance_created_from_template_version"] = template_version
+            version_data["instance_created_from_template_commit"] = template_commit
+            version_data["last_template_upgrade_version"] = template_version
+            version_data["last_template_upgrade_commit"] = template_commit
+            version_path.write_text(yaml.safe_dump(version_data, sort_keys=False), encoding="utf-8")
 
         # 6. Switch to learner_instance mode.
         print("6. Switching to learner_instance mode")
-        mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
-        mode_data["mode"] = "learner_instance"
-        mode_data["personalized"] = True
-        mode_data["public_safe"] = "false_or_review_required"
-        mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
+        for mode_path in mode_paths:
+            mode_data = yaml.safe_load(mode_path.read_text(encoding="utf-8")) or {}
+            mode_data["mode"] = "learner_instance"
+            mode_data["personalized"] = True
+            mode_data["public_safe"] = "false_or_review_required"
+            mode_path.write_text(yaml.safe_dump(mode_data, sort_keys=False), encoding="utf-8")
 
         # 7. Run full learner-instance validation.
         print("7. Running learner_instance validation")
-        result = run([sys.executable, "scripts/check_studydd.py"], instance)
+        result = run([sys.executable, "scripts/check_studystate.py"], instance)
         print(result.stdout)
         if result.returncode != 0:
             print(result.stderr)
@@ -163,7 +170,7 @@ def main() -> int:
         if result.returncode != 0:
             print(result.stderr)
             return 1
-        result = run(["git", "config", "user.email", "studydd-smoke-test@example.invalid"], instance)
+        result = run(["git", "config", "user.email", "studystate-smoke-test@example.invalid"], instance)
         if result.returncode != 0:
             print(result.stderr)
             return 1

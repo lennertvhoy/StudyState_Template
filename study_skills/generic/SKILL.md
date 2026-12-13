@@ -47,7 +47,7 @@ One evidence item per question. Each item must link to a target, skill, question
 
 ## Spaced repetition policy
 
-Use `scripts/schedule_review.py` for weak, partial, or repaired answers. First interval after a weak answer: 1 day. Correct recall: double the interval, capped by target deadline or 30 days. Lapse: reset to 1 day and increment lapse count.
+Use `scripts/schedule_review.py` for weak, partial, or repaired answers. First interval after a weak answer: `0` days (`wrong` + `low` confidence) or `1` day (`wrong` + `medium`/`high`, or `partial`). Completed reviews update FSRS-5 `stability`, `difficulty`, and `interval_days` (default 90% desired retention, capped by target deadline via `--max-interval-days` or 30 days). Lapses (`wrong`, `incorrect`, or `partial`) increment the lapse count, lower stability, raise difficulty, and reset the interval to `0` or `1` day. See `protocols/SCHEDULE_REVIEW.md`.
 
 ## Readiness upgrade rules
 
@@ -71,7 +71,7 @@ Use `scripts/schedule_review.py` for weak, partial, or repaired answers. First i
 2. If no skill is declared, load this generic skill.
 3. Build a context pack with `--task start_session`.
 4. Ask exactly one question, grade honestly, record evidence, schedule review if needed, and update state conservatively.
-5. Run `python3 scripts/check_studydd.py` after state changes.
+5. Run `python3 scripts/check_studystate.py` after state changes.
 
 ## Example next action
 

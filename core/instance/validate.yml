@@ -31,7 +31,7 @@ jobs:
         run: python scripts/check_environment.py
 
       - name: Check study state and repository health
-        run: python scripts/check_studydd.py
+        run: python scripts/check_studystate.py
 
       - name: Run the instance's tests
         run: python scripts/run_tests.py

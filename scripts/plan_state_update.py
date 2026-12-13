@@ -15,7 +15,7 @@ PLANS = {
         "mode": "fast_path",
         "touched": [
             "state/STUDY_STATE.yaml (active_focus only)",
-            ".studydd/state_cache.json (if context pack is rebuilt)",
+            ".studystate/state_cache.json (if context pack is rebuilt)",
         ],
         "do_not_touch": [
             "state/EVIDENCE_LOG.md",
@@ -32,7 +32,7 @@ PLANS = {
         "touched": [
             "state/SKILL_MAP.yaml",
             "state/EVIDENCE_LOG.md",
-            ".studydd/state_cache.json",
+            ".studystate/state_cache.json",
         ],
         "do_not_touch": [
             "sessions/SESSION_LOG.md until close_session",
@@ -48,7 +48,7 @@ PLANS = {
         "touched": [
             "reviews/REVIEW_STATE.yaml",
             "reviews/REVIEW_QUEUE.md",
-            ".studydd/state_cache.json",
+            ".studystate/state_cache.json",
         ],
         "do_not_touch": [
             "state/EVIDENCE_LOG.md",
@@ -73,20 +73,20 @@ PLANS = {
             "state/CURRENT_CONTEXT.md (via compact_state.py)",
             "state/EVIDENCE_INDEX.yaml (via compact_state.py)",
             "sessions/SESSION_SUMMARIES.md (via compact_state.py)",
-            ".studydd/state_cache.json",
+            ".studystate/state_cache.json",
         ],
         "do_not_touch": [
             "unrelated target folders",
         ],
         "validation": [
-            "scripts/check_studydd.py",
+            "scripts/check_studystate.py",
         ],
     },
     "start_session": {
         "mode": "session_boundary",
         "touched": [
-            ".studydd/context_pack.md",
-            ".studydd/state_cache.json (if compaction runs)",
+            ".studystate/context_pack.md",
+            ".studystate/state_cache.json (if compaction runs)",
         ],
         "do_not_touch": [
             "state/EVIDENCE_LOG.md",
@@ -94,7 +94,7 @@ PLANS = {
             "state/SKILL_MAP.yaml",
         ],
         "validation": [
-            "scripts/check_studydd.py",
+            "scripts/check_studystate.py",
         ],
     },
     "audit": {
@@ -106,13 +106,13 @@ PLANS = {
             "state/CURRENT_CONTEXT.md",
             "state/EVIDENCE_INDEX.yaml",
             "sessions/SESSION_SUMMARIES.md",
-            ".studydd/state_cache.json",
+            ".studystate/state_cache.json",
         ],
         "do_not_touch": [
             "nothing without explicit repair plan",
         ],
         "validation": [
-            "scripts/check_studydd.py",
+            "scripts/check_studystate.py",
         ],
     },
 }

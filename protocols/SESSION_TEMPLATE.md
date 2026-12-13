@@ -6,7 +6,7 @@
 
 1. Read the required files listed in `AGENTS.md`.
 2. Verify repo path and remote.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 4. Confirm whether the repo is still a public template or has been initialized for a learner.
 5. If no learner or target exists, initialize only after learner confirmation.
 6. Choose session mode: deep, normal, low-energy, or recovery.
@@ -42,7 +42,7 @@ Recovery mode: one concept explanation, optionally one gentle check question.
 7. Append entries to `sessions/SESSION_LOG.md` and `state/EVIDENCE_LOG.md`.
 8. Add or update review items in `reviews/REVIEW_QUEUE.md`.
 9. Propose updates to `NEXT_ACTIONS.md`.
-10. Run or request `python3 scripts/check_studydd.py`.
+10. Run or request `python3 scripts/check_studystate.py`.
 11. Wait for learner confirmation or apply authorized updates.
 12. End with one clear next action.
 13. Leave a truthful handoff.

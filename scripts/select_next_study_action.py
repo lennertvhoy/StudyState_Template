@@ -16,7 +16,20 @@ import argparse
 import sys
 from pathlib import Path
 
-from review_state import classify_due, load_yaml, parse_now, parse_timestamp, priority_rank, save_yaml
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from review_state import (
+    classify_due,
+    item_retrievability,
+    load_yaml,
+    parse_now,
+    parse_timestamp,
+    priority_rank,
+    save_yaml,
+)
+from writer_lock import WriterLockError, writer_lock
 
 ROOT = Path(__file__).resolve().parent.parent
 REVIEW_STATE_PATH = ROOT / "reviews" / "REVIEW_STATE.yaml"
@@ -30,10 +43,12 @@ def skill_label(skill_id: str, skill_map: dict) -> str:
     return skill_id
 
 
-def sort_key(item: dict) -> tuple:
-    """Earliest due first (by instant, not string), then higher priority."""
+def sort_key(item: dict, now) -> tuple:
+    """Lowest estimated retrievability first, then earliest due, then higher priority."""
+    retrievability = item_retrievability(item, now)
+    r_key = round(retrievability, 4) if retrievability is not None else 1.0
     due = parse_timestamp(item.get("due_at"))
-    return (due.timestamp() if due else float("inf"), priority_rank(item))
+    return (r_key, due.timestamp() if due else float("inf"), priority_rank(item))
 
 
 def main() -> int:
@@ -51,10 +66,28 @@ def main() -> int:
     for item in items:
         status = classify_due(item, now)
         if item.get("status") != status:
-            item["status"] = status
             changed = True
+            break
     if changed:
-        save_yaml(REVIEW_STATE_PATH, review_state)
+        try:
+            with writer_lock(
+                ROOT,
+                owner="script:select_next_study_action.py",
+                purpose="update_review_statuses",
+            ):
+                review_state = load_yaml(REVIEW_STATE_PATH)
+                items = review_state.get("review_items") or []
+                still_changed = False
+                for item in items:
+                    status = classify_due(item, now)
+                    if item.get("status") != status:
+                        item["status"] = status
+                        still_changed = True
+                if still_changed:
+                    save_yaml(REVIEW_STATE_PATH, review_state)
+        except WriterLockError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return exc.exit_code
 
     due = [item for item in items if item.get("status") == "due"]
     overdue = [item for item in items if item.get("status") == "overdue"]
@@ -69,18 +102,26 @@ def main() -> int:
         print("Reason: no reviews are currently due or overdue.")
         return 0
 
-    # Overdue first, then earliest due, then highest priority.
-    candidates = sorted(overdue or due, key=sort_key)
+    # Overdue first, then lowest estimated retrievability, earliest due, highest priority.
+    candidates = sorted(overdue or due, key=lambda item: sort_key(item, now))
     chosen = candidates[0]
     chosen_id = chosen.get("id", "<unknown>")
     chosen_skill = chosen.get("skill_id", "<unknown>")
     label = skill_label(chosen_skill, skill_map)
+    retrievability = item_retrievability(chosen, now)
 
     print("StudyState recommendation: review first.")
     print("")
     print(f"Due reviews: {len(due)}")
     print(f"Overdue reviews: {len(overdue)}")
     print(f"Recommended action: review {chosen_id} ({label}) before new material.")
+    if retrievability is not None and chosen.get("stability") is not None:
+        stability = float(chosen["stability"])
+        difficulty = chosen.get("difficulty")
+        detail = f"stability {stability:.2g}d"
+        if difficulty is not None:
+            detail += f", difficulty {float(difficulty):.2g}/10"
+        print(f"Estimated retrievability: {round(retrievability * 100)}% ({detail})")
 
     if overdue:
         print("Reason: this review is overdue and has weak or stale evidence.")

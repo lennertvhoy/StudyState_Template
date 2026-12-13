@@ -14,11 +14,17 @@ import sys
 from datetime import date
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import studystate_paths as sp  # noqa: E402
+from writer_lock import inspect_lock  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 REQUIRED_FILES = [
     "AGENTS.md",
-    "state/STUDYDD_MODE.yaml",
     "state/STUDY_STATUS.md",
     "state/STUDY_STATE.yaml",
     "NEXT_ACTIONS.md",
@@ -68,6 +74,8 @@ def read_yaml(rel: str) -> dict | None:
 
 def check_files() -> list[str]:
     missing: list[str] = []
+    if not sp.present_mode_paths(ROOT):
+        missing.append(f"{sp.CANONICAL_MODE_PATH} (or legacy {sp.LEGACY_MODE_PATH})")
     for rel in REQUIRED_FILES + REQUIRED_PROTOCOLS:
         if not (ROOT / rel).is_file():
             missing.append(rel)
@@ -81,7 +89,8 @@ def active_target(data: dict | None) -> str:
 
 
 def current_mode() -> str:
-    data = read_yaml("state/STUDYDD_MODE.yaml")
+    mode_path = sp.resolve_mode_path(ROOT)
+    data = read_yaml(mode_path.relative_to(ROOT).as_posix())
     if not data:
         return "(could not parse)"
     return data.get("mode") or "(not set)"
@@ -152,6 +161,22 @@ def main() -> int:
     print("\nRequired files: present")
 
     print(f"\nMode: {current_mode()}")
+
+    wl_status = inspect_lock(ROOT)
+    if wl_status.state == "unlocked":
+        print("\nWriter lock: unlocked")
+    elif wl_status.state == "active":
+        wl_rec = wl_status.record or {}
+        print(
+            f"\nWriter lock: ACTIVE (owner: {wl_rec.get('owner', 'unknown')}, "
+            f"mode: {wl_rec.get('mode', 'unknown')}, expires: {wl_rec.get('expires_at', 'unknown')})"
+        )
+    else:
+        wl_rec = wl_status.record or {}
+        print(
+            f"\nWriter lock: STALE ({wl_status.stale_reason or 'stale'}; "
+            f"owner: {wl_rec.get('owner', 'unknown')}; run scripts/writer_lock.py break-stale after checking git status)"
+        )
 
     study_state = read_yaml("state/STUDY_STATE.yaml")
     print(f"\nActive target: {active_target(study_state)}")

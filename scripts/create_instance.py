@@ -24,12 +24,13 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import studystate_paths as sp
 import template_ownership as own
 
 ROOT = Path(__file__).resolve().parent.parent
 
 AGENT_NAME = "StudyState Agent"
-AGENT_EMAIL = "studydd-agent@example.invalid"
+AGENT_EMAIL = sp.CANONICAL_AGENT_EMAIL
 TEMPLATE_ORIGIN = "https://github.com/lennertvhoy/StudyState_Template.git"
 
 INSTANCE_SCAFFOLD = ROOT / "core" / "instance"
@@ -51,6 +52,8 @@ def run(cmd: list[str], cwd: Path, check: bool = True) -> subprocess.CompletedPr
         cwd=cwd,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if check and result.returncode != 0:
@@ -207,9 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     if remote:
         run(["git", "remote", "add", "origin", remote], target)
 
-    # 7. Switch mode to bootstrap, keeping the lifecycle documentation in the file.
+    # 7. Switch mode to bootstrap in the canonical mode marker, keeping lifecycle docs.
     print("4. Switching to bootstrap mode")
-    mode_path = target / own.MODE_PATH
+    mode_path = target / sp.CANONICAL_MODE_PATH
     text = mode_path.read_text(encoding="utf-8")
     text = set_scalar(text, "mode", "bootstrap", quote=False)
     text = set_scalar(text, "template_origin", TEMPLATE_ORIGIN, add_after="template_remote")
@@ -219,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 8. Preserve template origin metadata and lock the template files.
     print("5. Recording template origin metadata and the template lock")
-    version_path = target / own.VERSION_PATH
+    version_path = target / sp.CANONICAL_VERSION_PATH
     text = version_path.read_text(encoding="utf-8")
     text = set_scalar(text, "instance_created_from_template_version", version)
     text = set_scalar(text, "instance_created_from_template_commit", commit)
@@ -228,9 +231,11 @@ def main(argv: list[str] | None = None) -> int:
     version_path.write_text(text, encoding="utf-8", newline="\n")
     write_lock_for(target, ownership, version, commit)
 
-    # 9. Run bootstrap validation.
+    # 9. Run bootstrap validation. Compact first so a fresh instance does not open
+    # with "index older than log" warnings the learner did nothing to cause.
     print("6. Running bootstrap validation")
-    result = run([sys.executable, "scripts/check_studydd.py"], target, check=False)
+    run([sys.executable, "scripts/compact_state.py"], target, check=False)
+    result = run([sys.executable, sp.CANONICAL_CHECK_SCRIPT], target, check=False)
     print(result.stdout)
     if result.returncode != 0:
         print(result.stderr)

@@ -69,7 +69,7 @@ Then open the new folder in your coding agent and say: **"Start a StudyState ses
 When you ask for a session, the agent:
 
 1. verifies the repo path and remote
-2. runs `python3 scripts/check_studydd.py`
+2. runs `python3 scripts/check_studystate.py`
 3. reads your current state
 4. checks if any spaced-repetition reviews are due
 5. recommends the next best action
@@ -109,18 +109,18 @@ If a review is due or overdue, the agent says:
 
 > **Recommended by StudyState: review first.** You can override, but this is the highest-retention move.
 
-The scheduler uses a simple, transparent interval map:
+The scheduler uses **FSRS-5** (Free Spaced Repetition Scheduler v5) behind `reviews/REVIEW_STATE.yaml`, tracking `stability` and `difficulty` for each item (default 90% desired retention, 30-day default cap):
 
-| Result | Confidence | Next review |
-|--------|------------|-------------|
-| Wrong | low | same day |
-| Wrong | medium/high | 1 day |
-| Partial | any | 1 day |
-| Correct | low | 2 days |
-| Correct | medium | 4 days |
-| Correct | high | 7 days |
+| Result | Confidence | FSRS rating | First review |
+|--------|------------|-------------|--------------|
+| Wrong | low | Again (lapse) | same day (0 days) |
+| Wrong | medium/high | Again (lapse) | 1 day |
+| Partial | any | Again (lapse) | 1 day |
+| Correct | low | Hard | 1 day |
+| Correct | medium | Good | 3 days |
+| Correct | high | Easy | 16 days |
 
-A future version can swap in FSRS or SM-2 without changing the file surface.
+Subsequent reviews grow or reset stability using actual elapsed time and difficulty; due reviews are ordered by lowest estimated retrievability first.
 
 ---
 
@@ -143,7 +143,7 @@ This keeps the study state honest. Silent neglect is not allowed.
 Run the validator at any time:
 
 ```bash
-python3 scripts/check_studydd.py
+python3 scripts/check_studystate.py
 ```
 
 It checks:

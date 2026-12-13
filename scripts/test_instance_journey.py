@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import studystate_paths as sp  # noqa: E402
 import template_ownership as own  # noqa: E402
 import testkit  # noqa: E402
 
@@ -56,7 +57,16 @@ def main() -> int:
 
         step("1. Cast an instance from this checkout")
         inst = testkit.make_learner_instance(work)
-        check(testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0, "the instance passes check_studydd.py")
+        check(testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0, "the instance passes check_studystate.py")
+        check(
+            sp.detect_layout(inst) == "canonical"
+            and (inst / sp.CANONICAL_MODE_PATH).is_file()
+            and (inst / sp.CANONICAL_VERSION_PATH).is_file()
+            and not (inst / sp.LEGACY_MODE_PATH).exists()
+            and not (inst / sp.LEGACY_VERSION_PATH).exists()
+            and not (inst / "scripts" / "check_studydd.py").exists(),
+            "the instance starts in canonical layout with no legacy STUDYDD markers or shims",
+        )
         gate = testkit.script("projectstate_gate.py", cwd=inst, check=False)
         check(gate.returncode == 1 and "WARN" not in gate.stdout, "its ProjectState gate is honestly red (exit 1), with no size warning")
         check(not (inst / "core").exists() and not (inst / "CHANGELOG.md").exists(), "no template maintenance files were copied")
@@ -84,13 +94,19 @@ def main() -> int:
         done_at = T0 + timedelta(hours=25)
         testkit.script("schedule_review.py", "--review-id", review_id, "--grade", "correct", "--confidence", "high", "--now", done_at.isoformat(), cwd=inst)
         item = testkit.load_yaml(inst / "reviews" / "REVIEW_STATE.yaml")["review_items"][0]
-        check(item["interval_days"] == 2 and item["last_result"] == "correct", "a correct recall doubled the interval to 2 days")
+        check(
+            item["interval_days"] > 1
+            and item["last_result"] == "correct"
+            and item["stability"] > 0
+            and 1.0 <= item["difficulty"] <= 10.0,
+            f"a correct recall expanded the FSRS interval to {item['interval_days']} days with stability/difficulty recorded",
+        )
         after = testkit.script("select_next_study_action.py", "--now", (done_at + timedelta(hours=1)).isoformat(), cwd=inst).stdout
         check("new material is allowed" in after, "the finished review is no longer due")
-        testkit.script("schedule_review.py", "--review-id", review_id, "--grade", "wrong", "--confidence", "low", "--now", (done_at + timedelta(days=2)).isoformat(), cwd=inst)
+        testkit.script("schedule_review.py", "--review-id", review_id, "--grade", "wrong", "--confidence", "low", "--now", (done_at + timedelta(days=item["interval_days"])).isoformat(), cwd=inst)
         item = testkit.load_yaml(inst / "reviews" / "REVIEW_STATE.yaml")["review_items"][0]
         check((item["interval_days"], item["lapses"]) == (0, 1), "a lapse reset the interval to same-day and counted")
-        check(testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0, "a same-day review is valid state for the validator")
+        check(testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0, "a same-day review is valid state for the validator")
         testkit.script("validate_touched_state.py", "--skill-id", testkit.SKILL_ID, "--evidence-id", testkit.EVIDENCE_ID, cwd=inst)
         check(True, "the targeted validator accepts the touched records")
 
@@ -106,7 +122,7 @@ def main() -> int:
         )
         routed = testkit.script("plan_learning_activity.py", cwd=inst).stdout
         check("recent_info_check" in routed, "the target turned volatile: with no source state the planner asks for a source check")
-        check(testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 1, "and the validator refuses a volatile target with no fresh source")
+        check(testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 1, "and the validator refuses a volatile target with no fresh source")
         checked = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         testkit.script(
             "record_source_check.py", "journey-official", "--target-id", testkit.TARGET_ID, "--outcome", "fresh",
@@ -118,7 +134,12 @@ def main() -> int:
         text = (inst / "sources" / "SOURCE_STATE.yaml").read_text(encoding="utf-8")
         check(text.startswith("---") or text.startswith("#"), "SOURCE_STATE.yaml kept its header comments")
         testkit.script("compact_state.py", cwd=inst)
-        check(testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0, "the instance validates after compaction")
+        check(
+            (inst / sp.CANONICAL_RUNTIME_DIR / sp.STATE_CACHE_FILENAME).is_file()
+            and not (inst / sp.LEGACY_RUNTIME_DIR).exists(),
+            "compaction wrote .studystate/ cache only (no .studydd/ mirror)",
+        )
+        check(testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0, "the instance validates with check_studystate.py after compaction")
 
         step("4. Release a change in the template and update the instance")
         agents = inst / "AGENTS.md"
@@ -127,7 +148,7 @@ def main() -> int:
         learner_files = [
             "state/STUDY_STATE.yaml", "state/SKILL_MAP.yaml", "state/EVIDENCE_LOG.md", "reviews/REVIEW_STATE.yaml",
             "sources/SOURCE_STATE.yaml", "targets/kit-target/TARGET.yaml", "PROJECT.md", "STATE.yaml",
-            "scripts/projectstate_gate.py",
+            "scripts/projectstate_gate.py", "scripts/projectstate_verify.py",
         ]
         before = {p: digest(inst / p) for p in learner_files}
 
@@ -137,10 +158,11 @@ def main() -> int:
         ask.write_text(ask.read_text(encoding="utf-8") + "\nA refined rule.\n", encoding="utf-8", newline="\n")
         core = template / own.CORE_BLOCK_PATH
         core.write_text(core.read_text(encoding="utf-8") + "\n## Journey section\n\nNew contract text.\n", encoding="utf-8", newline="\n")
-        version = template / own.VERSION_PATH
-        version.write_text(version.read_text(encoding="utf-8").replace('template_version: "0.12.0"', 'template_version: "0.12.1"'), encoding="utf-8", newline="\n")
+        base_version = own.template_version(template)
+        next_version = testkit.bump_patch_version(base_version)
+        testkit.set_template_version(template, next_version)
         testkit.script("template_release.py", "sync", cwd=template)
-        testkit.commit_all(template, "release 0.12.1")
+        testkit.commit_all(template, f"release {next_version}")
 
         dry = testkit.script("update_instance.py", "--target", str(inst), cwd=template, check=False)
         check(dry.returncode == 0 and "Dry run: nothing was written" in dry.stdout, "the dry run reports the plan and writes nothing")
@@ -150,9 +172,21 @@ def main() -> int:
         check((inst / "protocols" / "JOURNEY_NEW.md").is_file() and "A refined rule." in (inst / "protocols" / "ASK_QUESTION.md").read_text(encoding="utf-8"),
               "template-owned files changed")
         new_agents = agents.read_text(encoding="utf-8")
-        check("New contract text." in new_agents and LOCAL_RULE in new_agents, "the contract block changed and the local rule survived")
+        check(
+            "New contract text." in new_agents
+            and f"release={next_version}" in new_agents
+            and LOCAL_RULE in new_agents,
+            "the contract block changed and the local rule survived",
+        )
+        canonical_version_data = testkit.load_yaml(inst / sp.CANONICAL_VERSION_PATH)
+        check(
+            canonical_version_data["template_version"] == next_version
+            and canonical_version_data["instance_created_from_template_version"] == base_version
+            and sp.detect_layout(inst) == "canonical",
+            f"canonical version marker advanced from {base_version} to {next_version} while keeping origin",
+        )
         check({p: digest(inst / p) for p in learner_files} == before, "learner state, targets, and the ProjectState files are byte-identical")
-        check(testkit.script("check_studydd.py", cwd=inst, check=False).returncode == 0, "the updated instance still validates")
+        check(testkit.script("check_studystate.py", cwd=inst, check=False).returncode == 0, "the updated instance validates with check_studystate.py")
         check(testkit.script("update_instance.py", "--target", str(inst), "--check", cwd=template, check=False).returncode == 0, "a second check finds nothing left to do")
 
         print("\nJOURNEY PASSED: cast, study, review, source check, update.")

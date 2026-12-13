@@ -8,7 +8,7 @@
 
 ## Pending actions
 
-- Run `python3 scripts/check_studydd.py` after initialization or any state change.
+- Run `python3 scripts/check_studystate.py` after initialization or any state change.
 - Add weak or uncertain skills to `reviews/REVIEW_QUEUE.md` after evidence exists.
 
 ## Recently completed

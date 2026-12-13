@@ -6,7 +6,7 @@ Run a focused StudyState study session.
 
 1. Run `pwd` and `git rev-parse --show-toplevel`. Confirm the repo root.
 2. Run `git remote -v` and confirm it matches the learner's StudyState repo.
-3. Run `python3 scripts/check_studydd.py`.
+3. Run `python3 scripts/check_studystate.py`.
 
 ## Setup
 
@@ -42,5 +42,5 @@ Run a focused StudyState study session.
 4. Propose updates to the skill map and state.
 5. Add review items for weak or repaired answers using `protocols/SCHEDULE_REVIEW.md`.
 6. Propose the next study action in `NEXT_ACTIONS.md`.
-7. Run `python3 scripts/check_studydd.py`.
+7. Run `python3 scripts/check_studystate.py`.
 8. Leave a clean worktree and truthful handoff.

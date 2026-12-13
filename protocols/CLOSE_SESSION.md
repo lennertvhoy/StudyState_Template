@@ -34,12 +34,15 @@ This is a **session-boundary** operation. Full compaction and full validation ar
    - Wait for learner confirmation unless auto-updates are authorized.
 
 7. **Run validator.**
-   - `python3 scripts/check_studydd.py`
+   - `python3 scripts/check_studystate.py`
 
 8. **Write the next action.**
    - One clear next action in `NEXT_ACTIONS.md`.
 
-9. **Leave a truthful handoff.**
+9. **Release the writer lock.**
+   - If you acquired a session writer lease (`protocols/SINGLE_WRITER_POLICY.md`), release it with `STUDYSTATE_WRITER_TOKEN=<token> python3 scripts/writer_lock.py release`.
+
+10. **Leave a truthful handoff.**
    - repo path
    - branch
    - HEAD commit

@@ -33,7 +33,7 @@ agent records an override instead of hiding it.
 ## Check health
 
 ```bash
-python3 scripts/check_studydd.py      # study state and repository health
+python3 scripts/check_studystate.py   # study state and repository health
 python3 scripts/projectstate_gate.py  # recorded outcome and evidence
 ```
 

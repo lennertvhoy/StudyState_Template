@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Generic template placeholders that are not private learner data.
 ALLOWLIST = {
-    "studydd-agent@example.invalid",
-    "studydd-smoke-test@example.invalid",
+    "studystate-agent@example.invalid",
+    "studystate-smoke-test@example.invalid",
 }
 
 EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")

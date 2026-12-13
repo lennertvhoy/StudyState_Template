@@ -12,8 +12,8 @@
 #   due_at: "2026-06-25T09:00:00+02:00"
 #   last_reviewed_at: "2026-06-24T09:00:00+02:00"
 #   interval_days: 1
-#   stability: null
-#   difficulty: null
+#   stability: 0.4026      # FSRS-5 memory stability in days (time to 90% retrievability; null in legacy items)
+#   difficulty: 7.1949     # FSRS-5 item difficulty in [1.0, 10.0] (null in legacy items)
 #   lapses: 0
 #   priority: normal
 #   status: scheduled
