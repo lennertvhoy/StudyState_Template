@@ -1,8 +1,7 @@
 # StudyState Architecture
 
 StudyState is the human-learning member of the State template suite alongside
-[ProjectState_Template](https://github.com/lennertvhoy/ProjectState_Template) and
-[cognitionstate-template](https://github.com/lennertvhoy/cognitionstate-template).
+[ProjectState_Template](https://github.com/lennertvhoy/ProjectState_Template).
 See `docs/architecture.md` for the detailed script and directory map.
 
 ## Authoritative Files

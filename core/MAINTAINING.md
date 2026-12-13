@@ -59,6 +59,27 @@ Changing the block, a managed file, or a contract surface is a release:
 The ProjectState gate (`scripts/projectstate_gate.py`) and managed block are not
 edited here: update them with ProjectState's own `projectstate_update.py`.
 
+## Coordination core and compatibility
+
+The template and every instance it casts follow the ProjectState v6 core: a human-owned
+`PROJECT.md`, one active slice in `STATE.yaml`, an evidence summary in `evidence/<slice>/`,
+and `python3 scripts/projectstate_gate.py`. A failed primary journey outranks passing
+secondary checks. Inside a learner instance, these files coordinate work on the repository
+itself while study progress lives in `state/`. The gate fails on a fresh instance until the
+outcome and first journey are recorded, which is intentional; StudyState scripts never read
+or require ProjectState files at runtime.
+
+StudyState is the public name (formerly StudyDD). Release `0.15.0` completed Phase 2
+identifier retirement and ships canonical `studystate` machine identifiers
+(`state/STUDYSTATE_*.yaml`, `.studystate/`, `scripts/*_studystate.py`,
+`studystate.compatibility-view/v1`), while keeping read-only legacy marker reading and
+one-step migration in `scripts/migrate_identifiers.py` (`docs/naming-and-compatibility.md`).
+Legacy instances cast before `0.12.0` have an automated conversion helper in
+`scripts/convert_legacy_agents.py` (see `docs/UPGRADING.md`), and freshly cast instances
+initialize in one command via `scripts/init_learner.py`. Spaced reviews run on the FSRS-5
+scheduler (`fsrs-rs` v2.0.0), and CI runs the full verification suite on Linux, macOS, and
+Windows (`.github/workflows/validate.yml`).
+
 ## Verification before claiming a slice
 
 ```bash
@@ -67,6 +88,7 @@ python3 scripts/run_tests.py                      # the whole suite, real clock
 python3 scripts/run_tests.py --clock-offset-days 400
 python3 scripts/template_release.py check
 python3 scripts/projectstate_gate.py
+python3 scripts/check_studystate.py               # repository health
 ```
 
 A passing suite is not the journey. If the journey fails, nothing else makes the

@@ -55,7 +55,6 @@ REQUIRED_DOC_FILES = [
     "docs/inspect-and-override-state.md",
     "docs/question-bank-schema.md",
     "docs/demo-walkthrough.md",
-    "docs/linkedin-product-blurb.md",
     "docs/setup.md",
     "docs/README.md",
     "docs/architecture.md",

@@ -25,7 +25,3 @@ for one situation each are in `protocols/` (index: `protocols/README.md`).
 - [`UPGRADING.md`](UPGRADING.md): update an instance from the template, and convert an older one.
 - [`naming-and-compatibility.md`](naming-and-compatibility.md): StudyState versus the legacy `studydd` identifiers.
 - [`stateport-integration.md`](stateport-integration.md): the contracts consumers depend on.
-
-## Sharing
-
-- [`linkedin-product-blurb.md`](linkedin-product-blurb.md): a short description for posts.
