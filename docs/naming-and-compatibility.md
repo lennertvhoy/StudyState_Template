@@ -1,16 +1,12 @@
 # Naming and Compatibility
 
-StudyState is the public name of this learning application and template. It
-was formerly called **StudyDD**. This aligns the template with the StatePort
-naming framework (`StatePort/docs/NAMING.md`):
+StudyState is the public name of this learning template. It was formerly called
+**StudyDD**, renamed to keep naming consistent with `ProjectState_Template` and
+the historical naming guide in the archived `StatePort-Source` repository
+(`StatePort-Source/docs/NAMING.md`).
 
-- **StudyState** — public product/template name (this repo).
-- **StateSpec** — public name of the portable application specification
-  formerly called StateDD.
-- **State-Centric Engineering (SCE)** — the engineering method.
-- **Stateware** — the software category: durable, inspectable state and
-  governed lifecycle contracts form the application boundary; agents and
-  models are opinionated execution providers.
+- **StudyState**: public name of this plain-file study template and its cast learner instances.
+- **StudyDD**: retired legacy name still recognized read-only by migration scripts for pre-0.15.0 instances.
 
 ## What changed in 0.11.0 (public naming)
 
@@ -48,14 +44,14 @@ reading and one-step migration in `scripts/migrate_identifiers.py`.
 
 `scripts/studystate_paths.py` recognizes three clean layouts:
 
-1. **`canonical`** (0.15.0+ default) — only `state/STUDYSTATE_MODE.yaml` and
+1. **`canonical`** (0.15.0+ default): only `state/STUDYSTATE_MODE.yaml` and
    `state/STUDYSTATE_TEMPLATE_VERSION.yaml` exist, and runtime state lives in
    `.studystate/`. Required by `init_learner.py` and `update_instance.py`.
-2. **`dual`** (0.14.0 transition layout) — both `state/STUDYSTATE_*.yaml` and
+2. **`dual`** (0.14.0 transition layout): both `state/STUDYSTATE_*.yaml` and
    `state/STUDYDD_*.yaml` exist. Any divergence fails validation and blocks
    migrations (split-brain guard). Migrate to `canonical` in one step before
    updating to 0.15.0+.
-3. **`legacy`** (pre-0.14.0 read-only) — only `state/STUDYDD_MODE.yaml` and
+3. **`legacy`** (pre-0.14.0 read-only): only `state/STUDYDD_MODE.yaml` and
    `state/STUDYDD_TEMPLATE_VERSION.yaml` exist. Remains readable, validatable
    by `scripts/check_studystate.py`, and migratable in one step via
    `scripts/migrate_identifiers.py`.

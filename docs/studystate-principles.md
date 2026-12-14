@@ -1,6 +1,6 @@
 # StudyState Principles
 
-StudyState applies StateSpec (formerly StateDD) principles to learning.
+StudyState applies plain-file, evidence-backed state tracking to personal learning.
 
 ## 1. One Happy Path
 
@@ -28,11 +28,11 @@ A session is not a vague chat. It produces a clear record: what was asked, what 
 
 ## 7. Distinguish Five Skill States
 
-- **confirmed** — demonstrated by repeated or strong evidence
-- **practiced** — answered correctly at least once but not yet stable
-- **weak** — answered incorrectly or incompletely
-- **pending** — not yet assessed
-- **blocked** — held back by a confusion that must be resolved first
+- **confirmed**: demonstrated by repeated or strong evidence
+- **practiced**: answered correctly at least once but not yet stable
+- **weak**: answered incorrectly or incompletely
+- **pending**: not yet assessed
+- **blocked**: held back by a confusion that must be resolved first
 
 ## 8. AI Tutors Ask One Question At A Time
 

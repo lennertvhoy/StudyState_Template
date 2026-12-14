@@ -92,9 +92,8 @@ Every script runs as `python3 scripts/<name>.py` and prints its flags with `--he
 
 - `convert_legacy_agents.py` converts a pre-0.12.0 instance's `AGENTS.md` to the `studystate:managed` block while preserving ProjectState blocks and local rules.
 - `template_release.py` checks and syncs the contract block, ownership, version, and changelog.
-- `check_phase2_readiness.py` reports whether the legacy `studydd` aliases can be retired: StatePort's
-  dual-read changes and the migration of active learner instances, one probe per precondition
-  (`core/PHASE2_RETIREMENT.md`).
+- `check_phase2_readiness.py` is a read-only regression guard verifying that retired `studydd`
+  legacy aliases do not return (`core/PHASE2_RETIREMENT.md`).
 - `template_ownership.py` (shipped) is the ownership and lock library.
 - `projectstate_gate.py` is the vendored ProjectState gate; update it with ProjectState's own tool.
 - `projectstate_verify.py` is the vendored ProjectState journey runner (`--run` records the journey into `STATE.yaml`); update it with `projectstate_update.py`.

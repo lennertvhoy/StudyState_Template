@@ -14,7 +14,7 @@ AI tutors often forget what you already know, inflate readiness after one easy a
 
 - **Readiness is earned.** A skill moves only on a graded answer or recorded outside work. One good answer makes a skill `practiced`, not `confirmed`; a repaired answer stays conservative.
 - **Sources stay fresh.** Volatile topics (cloud services, vendor exams, pricing) require a current official source before an authoritative question. A stale target triggers a source check first.
-- **Due reviews are learning debt.** A weak or partial answer schedules a spaced review using FSRS-5. Finishing a review updates stability, difficulty, and the next interval (or resets on a lapse). Skipping a review records an explicit override instead of dropping it silently.
+- **Due reviews are learning debt.** A weak or partial answer schedules a spaced review using FSRS-5 (an open spaced-repetition algorithm used in Anki). Finishing a review updates stability, difficulty, and the next interval (or resets on a lapse). Skipping a review records an explicit override instead of dropping it silently.
 - **The agent loads a compact context pack.** Startup reads the contract, the context pack, and one study skill; raw logs stay on disk for audit.
 - **The learner stays in control.** You can accept, edit, or override any recommendation, and the override stays in the record.
 
@@ -22,11 +22,14 @@ AI tutors often forget what you already know, inflate readiness after one easy a
 
 You need Python 3.10 or newer, Git, and a coding agent. PyYAML is the only dependency, and nothing installs without your consent (`docs/setup.md`).
 
-1. **Get the template.** Click "Use this template" on GitHub, or clone it:
+1. **Get the template and install PyYAML.** Click "Use this template" on GitHub, or clone it, then create a virtual environment and install `requirements.txt` (or run `python3 scripts/setup_studystate.py --install`; see `docs/setup.md` for Windows PowerShell):
 
    ```bash
    git clone https://github.com/lennertvhoy/StudyState_Template.git
    cd StudyState_Template
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
    ```
 
 2. **Cast your own learner instance** from that checkout. Do not study inside the template itself:
@@ -116,12 +119,12 @@ python3 scripts/update_instance.py --target ../Study_Me --apply
 ```
 
 - Run `python3 scripts/agent_privacy_check.py` inside a learner instance before pushing anywhere shared, and never push a personal instance publicly without explicit consent.
-- Current release: **v0.15.2** (FSRS-5 spaced repetition, canonical `studystate` layout, CI-verified 400 days ahead). For template maintenance, coordination core details, and migration from older instances (`studydd` or pre-0.12.0), see `core/MAINTAINING.md`, `docs/UPGRADING.md`, and `CHANGELOG.md`.
+- Current release: **v0.15.2** (FSRS-5 spaced repetition, canonical `studystate` layout, schedule math tested up to 400 days into the future). For template maintenance, coordination core details, and migration from older instances (`studydd` or pre-0.12.0), see `core/MAINTAINING.md`, `docs/UPGRADING.md`, and `CHANGELOG.md`.
 
 ## Docs and future add-ons
 
 - `docs/README.md` indexes all guides (`AGENTS.md` holds the agent contract, `protocols/README.md` indexes per-situation rules, `docs/architecture.md` maps directories and scripts).
-- Intentionally outside core: `addon-telegram-study-bot` (daily prompts, reminders, low-energy mode) and `addon-containerized-studystate` (Docker, Podman, or devcontainer setup).
+- Not included in this template (possible future add-ons): a Telegram reminder bot and a container/devcontainer wrapper.
 
 ## Further reading and interactive lab
 
